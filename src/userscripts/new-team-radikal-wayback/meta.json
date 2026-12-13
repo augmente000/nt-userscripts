@@ -1,0 +1,18 @@
+{
+    "name": "New-Team Radikal Wayback",
+    "description": "Finds archived Radikal images on topic pages with cached lookups and image download controls.",
+    "version": "2026.12.13.4",
+    "author": "987982598734",
+    "namespace": "https://update.greasyfork.org/scripts/610605",
+    "downloadURL": "https://update.greasyfork.org/scripts/610605/New-Team%20Radikal%20Wayback.user.js",
+    "updateURL": "https://update.greasyfork.org/scripts/610605/New-Team%20Radikal%20Wayback.user.js",
+    "match": [
+        "*://new-team.org/viewtopic.php*",
+        "*://www.new-team.org/viewtopic.php*",
+        "*://new-team.org/post-*",
+        "*://www.new-team.org/post-*"
+    ],
+    "connect": ["archive.org", "web.archive.org"],
+    "grant": ["GM_xmlhttpRequest", "GM_getValue", "GM_setValue", "GM_download"],
+    "runAt": "document-idle"
+}

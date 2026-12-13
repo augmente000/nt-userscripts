@@ -1,0 +1,98 @@
+export interface Snapshot {
+    url: string;
+    downloadUrl: string;
+}
+
+export type LookupState = 'queued' | 'checking';
+const PREFIX = 'radikal-wayback:v1:';
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+export function radikalUrl(value: string | null, base: string): string | null {
+    if (!value) return null;
+    try {
+        const url = new URL(value, base);
+        if (!['http:', 'https:'].includes(url.protocol)) return null;
+        if (!/(^|\.)radikal\.(ru|cc)$/i.test(url.hostname)) return null;
+        if (!/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(url.pathname)) return null;
+        url.hash = '';
+        return url.href;
+    } catch {
+        return null;
+    }
+}
+
+export function parseSnapshot(text: string): Snapshot | null {
+    const data = JSON.parse(text);
+    const snapshots = data?.archived_snapshots;
+    if (!snapshots || typeof snapshots !== 'object' || Array.isArray(snapshots)) {
+        throw new Error('Invalid Wayback response');
+    }
+    if (Object.keys(snapshots).length === 0) return null;
+    const closest = snapshots.closest;
+    if (closest?.available !== true || String(closest.status) !== '200') {
+        throw new Error('Wayback did not return a successful capture');
+    }
+    const url = new URL(closest.url);
+    if (url.hostname !== 'web.archive.org' || !/^\/web\/\d{14}\//.test(url.pathname)) {
+        throw new Error('Invalid archive URL');
+    }
+    url.protocol = 'https:';
+    return { url: url.href, downloadUrl: url.href.replace(/(\/web\/\d{14})\//, '$1id_/') };
+}
+
+function requestSnapshot(url: string): Promise<Snapshot | null> {
+    return new Promise((resolve, reject) => {
+        GM_xmlhttpRequest({
+            method: 'GET',
+            url: `https://archive.org/wayback/available?url=${encodeURIComponent(url)}`,
+            timeout: 30000,
+            onload: response => {
+                try {
+                    if (response.status !== 200) throw new Error(`Wayback HTTP ${response.status}`);
+                    resolve(parseSnapshot(String(response.responseText)));
+                } catch (error) {
+                    reject(error);
+                }
+            },
+            onerror: () => reject(new Error('Wayback network error')),
+            ontimeout: () => reject(new Error('Wayback request timed out')),
+            onabort: () => reject(new Error('Wayback request aborted')),
+        });
+    });
+}
+
+export class WaybackQueue {
+    private tail: Promise<unknown> = Promise.resolve();
+    private readonly pending = new Map<string, Promise<Snapshot | null>>();
+
+    lookup(url: string, state: (state: LookupState) => void = () => {}): Promise<Snapshot | null> {
+        const existing = this.pending.get(url);
+        if (existing) return existing;
+        const cached = GM_getValue<string>(`${PREFIX}${url}`, '');
+        if (cached) return Promise.resolve(JSON.parse(cached) as Snapshot | null);
+        state('queued');
+        const run = async () => {
+            // Recheck inside the lock: another topic tab may have just cached this URL.
+            const stored = GM_getValue<string>(`${PREFIX}${url}`, '');
+            if (stored) return JSON.parse(stored) as Snapshot | null;
+            const lastFinished = Number(GM_getValue(`${PREFIX}last-finished`, '0'));
+            await sleep(Math.max(0, lastFinished + 1000 - Date.now()));
+            state('checking');
+            try {
+                const result = await requestSnapshot(url);
+                GM_setValue(`${PREFIX}${url}`, JSON.stringify(result));
+                return result;
+            } finally {
+                GM_setValue(`${PREFIX}last-finished`, String(Date.now()));
+            }
+        };
+        const task = this.tail.then(() =>
+            // Web Locks also serialize lookups across tabs on the same forum origin.
+            navigator.locks ? navigator.locks.request('nt-radikal-wayback', run) : run(),
+        );
+        this.pending.set(url, task);
+        this.tail = task.catch(() => {});
+        void task.finally(() => this.pending.delete(url)).catch(() => {});
+        return task;
+    }
+}
