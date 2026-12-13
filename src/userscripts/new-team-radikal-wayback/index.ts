@@ -10,12 +10,21 @@ function start(): void {
     const style = document.createElement('style');
     style.textContent = `
         img.nt-wb-image { min-width:24px; min-height:24px; }
-        .nt-wb-badge { position:absolute; z-index:10000; width:22px; height:22px; padding:0;
-            border:1px solid #fff9; border-radius:50%; background:#17212ee8; color:white;
-            display:grid; place-items:center; font:16px/1 sans-serif; cursor:pointer; box-shadow:0 1px 3px #0008; }
-        .nt-wb-badge:disabled { cursor:default; }
-        .nt-wb-badge[data-state="checking"]::before { content:''; width:12px; height:12px;
-            border:2px solid #fff5; border-top-color:white; border-radius:50%; animation:nt-wb-spin .8s linear infinite; }
+        button.nt-wb-badge { position:absolute; z-index:10000; box-sizing:border-box;
+            width:22px; height:22px; padding:0; margin:0; appearance:none;
+            border:2px solid white; border-radius:50%; background:#6d28d9; color:white;
+            display:grid; place-items:center; font:bold 17px/1 sans-serif; cursor:pointer;
+            text-shadow:none; opacity:1; box-shadow:0 0 0 1px #0008, 0 2px 6px #0009; }
+        button.nt-wb-badge:disabled { cursor:default; opacity:1; color:white; }
+        button.nt-wb-badge[data-state="queued"] { background:#7c3aed; }
+        button.nt-wb-badge[data-state="checking"] { background:#0369a1; box-shadow:0 0 0 1px #0008, 0 0 8px #38bdf8; }
+        button.nt-wb-badge[data-state="found"] { background:#15803d; box-shadow:0 0 0 1px #0008, 0 0 8px #4ade80; }
+        button.nt-wb-badge[data-state="missing"] { background:#be123c; }
+        button.nt-wb-badge[data-state="error"] { background:#fbbf24; color:#422006; }
+        button.nt-wb-badge:enabled:hover { filter:brightness(1.2); }
+        button.nt-wb-badge:focus-visible { outline:2px solid #38bdf8; outline-offset:2px; }
+        button.nt-wb-badge[data-state="checking"]::before { content:''; width:10px; height:10px;
+            border:2px solid #7dd3fc; border-top-color:white; border-radius:50%; animation:nt-wb-spin .8s linear infinite; }
         @keyframes nt-wb-spin { to { transform:rotate(360deg); } }
         .nt-wb-toasts { position:fixed; right:16px; bottom:16px; z-index:10001; display:grid;
             gap:8px; max-height:50vh; overflow:auto; max-width:min(360px, calc(100vw - 32px)); }
