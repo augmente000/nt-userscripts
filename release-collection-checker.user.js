@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Release Collection Checker
 // @description  Marks releases on supported music sites that are already present in your personal collection.
-// @version      2026.10.28.1
+// @version      2026.12.16.1
 // @author       
 // @namespace    https://github.com/augmente000/nt-userscripts
 // @downloadURL  https://raw.githubusercontent.com/augmente000/nt-userscripts/dist/release-collection-checker.user.js
@@ -20,12 +20,62 @@
     'use strict';
 
     const API_URL = 'https://api.new-team.me/api/v1/releases';
-    const CMS_URL = 'https://cms.new-team.me/releases';
-    const API_TOKEN_STORAGE_KEY = 'releaseCollectionCheckerApiToken';
     function isRecord$1(value) {
       return typeof value === 'object' && value !== null && !Array.isArray(value);
     }
     class ApiAuthenticationError extends Error {}
+    function lookupCmsRelease(externalUrl, token) {
+      const url = new URL(API_URL);
+      url.searchParams.set('externalUrl', externalUrl);
+      return new Promise((resolve, reject) => {
+        GM_xmlhttpRequest({
+          method: 'GET',
+          url: url.href,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json'
+          },
+          responseType: 'text',
+          timeout: 30_000,
+          onload: response => {
+            if (response.status === 401 || response.status === 403) {
+              reject(new ApiAuthenticationError('The CMS API rejected the saved token.'));
+              return;
+            }
+            if (response.status < 200 || response.status >= 300) {
+              reject(new Error(`CMS API request failed with HTTP ${response.status}.`));
+              return;
+            }
+            try {
+              const responseText = typeof response.responseText === 'string' ? response.responseText : '';
+              const payload = JSON.parse(responseText);
+              if (!isRecord$1(payload) || !Array.isArray(payload['data'])) {
+                throw new Error('The CMS API returned an unexpected response.');
+              }
+              const firstRelease = payload['data'][0];
+              if (firstRelease === undefined) {
+                resolve(null);
+                return;
+              }
+              if (!isRecord$1(firstRelease) || typeof firstRelease['id'] !== 'string') {
+                throw new Error('The CMS API returned a release without an id.');
+              }
+              resolve({
+                id: firstRelease['id']
+              });
+            } catch (error) {
+              reject(error);
+            }
+          },
+          onerror: () => reject(new Error('The CMS API request failed.')),
+          onabort: () => reject(new Error('The CMS API request was aborted.')),
+          ontimeout: () => reject(new Error('The CMS API request timed out.'))
+        });
+      });
+    }
+
+    const CMS_URL = 'https://cms.new-team.me/releases';
+    const API_TOKEN_STORAGE_KEY = 'releaseCollectionCheckerApiToken';
     class CmsClient {
       setupDismissed = false;
       configureToken() {
@@ -49,7 +99,7 @@
         if (!token) {
           return null;
         }
-        return this.requestRelease(externalUrl, token);
+        return lookupCmsRelease(externalUrl, token);
       }
       getEditUrl(release) {
         return `${CMS_URL}/${encodeURIComponent(release.id)}/edit`;
@@ -65,55 +115,6 @@
         const token = this.configureToken();
         this.setupDismissed = token === null;
         return token;
-      }
-      requestRelease(externalUrl, token) {
-        const url = new URL(API_URL);
-        url.searchParams.set('externalUrl', externalUrl);
-        return new Promise((resolve, reject) => {
-          GM_xmlhttpRequest({
-            method: 'GET',
-            url: url.href,
-            headers: {
-              Authorization: `Bearer ${token}`,
-              Accept: 'application/json'
-            },
-            responseType: 'text',
-            timeout: 30_000,
-            onload: response => {
-              if (response.status === 401 || response.status === 403) {
-                reject(new ApiAuthenticationError('The CMS API rejected the saved token.'));
-                return;
-              }
-              if (response.status < 200 || response.status >= 300) {
-                reject(new Error(`CMS API request failed with HTTP ${response.status}.`));
-                return;
-              }
-              try {
-                const responseText = typeof response.responseText === 'string' ? response.responseText : '';
-                const payload = JSON.parse(responseText);
-                if (!isRecord$1(payload) || !Array.isArray(payload['data'])) {
-                  throw new Error('The CMS API returned an unexpected response.');
-                }
-                const firstRelease = payload['data'][0];
-                if (firstRelease === undefined) {
-                  resolve(null);
-                  return;
-                }
-                if (!isRecord$1(firstRelease) || typeof firstRelease['id'] !== 'string') {
-                  throw new Error('The CMS API returned a release without an id.');
-                }
-                resolve({
-                  id: firstRelease['id']
-                });
-              } catch (error) {
-                reject(error);
-              }
-            },
-            onerror: () => reject(new Error('The CMS API request failed.')),
-            onabort: () => reject(new Error('The CMS API request was aborted.')),
-            ontimeout: () => reject(new Error('The CMS API request timed out.'))
-          });
-        });
       }
     }
 
