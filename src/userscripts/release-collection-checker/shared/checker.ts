@@ -1,6 +1,8 @@
-import { ApiAuthenticationError, CmsClient } from './cms';
+import { ApiAuthenticationError, type CmsRelease } from '~/shared/cms-releases';
+
+import { CmsClient } from './cms';
 import { TaskQueue } from './task-queue';
-import type { CmsRelease, SiteAdapter, SiteRelease } from './types';
+import type { SiteAdapter, SiteRelease } from './types';
 import { clearCollectionMarkers, markReleaseInCollection } from './ui';
 
 const MAX_CONCURRENT_CHECKS = 4;

@@ -1,7 +1,3 @@
-export interface CmsRelease {
-    id: string;
-}
-
 export interface SiteRelease {
     element: HTMLElement;
     getExternalUrl: () => Promise<string | null>;

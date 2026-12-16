@@ -1,0 +1,20 @@
+{
+    "name": "CMS Release Linker",
+    "description": "Shows CMS release links on RuTracker, New-Team, Orpheus, and Redacted.",
+    "version": "2026.12.16.1",
+    "author": "",
+    "namespace": "https://github.com/augmente000/nt-userscripts",
+    "downloadURL": "https://raw.githubusercontent.com/augmente000/nt-userscripts/dist/cms-release-linker.user.js",
+    "updateURL": "https://raw.githubusercontent.com/augmente000/nt-userscripts/dist/cms-release-linker.user.js",
+    "match": [
+        "https://rutracker.org/forum/viewtopic.php*",
+        "https://new-team.org/viewtopic.php*",
+        "https://new-team.me/viewtopic.php*",
+        "https://orpheus.network/torrents.php*",
+        "https://redacted.sh/torrents.php*"
+    ],
+    "connect": ["api.new-team.me"],
+    "grant": ["GM_getValue", "GM_setValue", "GM_registerMenuCommand", "GM_xmlhttpRequest"],
+    "runAt": "document-idle",
+    "icon": "https://raw.githubusercontent.com/augmente000/nt-userscripts/master/src/assets/cms-logo.svg"
+}
