@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MusicBrainz Release Download
 // @description  Adds download buttons on MusicBrainz release pages for Qobuz, Deezer and Tidal searches using FlacDownloader.
-// @version      2026.12.18.8
+// @version      2026.12.18.10
 // @author       
 // @namespace    https://github.com/augmente000/nt-userscripts
 // @downloadURL  https://raw.githubusercontent.com/augmente000/nt-userscripts/dist/musicbrainz-release-download.user.js
@@ -22,8 +22,8 @@
     }
     function getReleaseSearchQuery() {
       const header = document.querySelector('.releaseheader');
-      // Read only the title link, excluding the sibling disambiguation comment and actions.
-      const title = header?.querySelector('h1 > a')?.textContent?.trim();
+      // The title link may be wrapped in span.mp. Exclude disambiguation comments and actions.
+      const title = header?.querySelector('h1 a[href^="/release/"]')?.textContent?.trim();
       const artist = header?.querySelector('.subheader > bdi')?.textContent?.trim();
       return title && artist ? `${artist} ${title}`.replace(/\s+/g, ' ') : null;
     }
