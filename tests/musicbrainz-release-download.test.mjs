@@ -47,7 +47,7 @@ test('reads the release title link and artist credit without header comments or 
     const header = {
         querySelector: selector =>
             ({
-                'h1 > a': { textContent: ' Slow Lid Close ' },
+                'h1 a[href^="/release/"]': { textContent: ' Slow Lid Close ' },
                 h1: { textContent: 'Slow Lid Close (Expanded & Remastered) Search Copy' },
                 '.subheader > bdi': { textContent: ' Milieu ' },
                 '.subheader': { textContent: '~ Release by Milieu (see all versions of this release)' },
@@ -67,6 +67,37 @@ test('reads the release title link and artist credit without header comments or 
     );
     context.document.querySelector = () => null;
     assert.equal(vm.runInContext('getReleaseSearchQuery()', context), null);
+});
+
+test('creates the Tidal button when the release title is wrapped in span.mp', () => {
+    const buttons = [];
+    const link = {
+        href: 'https://tidal.com/album/576378936', // Browser resolves //tidal.com against the HTTPS page.
+        textContent: 'Stream at Tidal',
+        after: button => buttons.push(button),
+    };
+    const header = {
+        querySelector: selector => {
+            if (selector === 'h1 > a') return null;
+            if (selector === 'h1 a[href^="/release/"]') return { textContent: 'Monsoon Coast' };
+            if (selector === '.subheader > bdi') return { textContent: 'Innervisions' };
+            return null;
+        },
+    };
+    const context = vm.createContext({
+        URL,
+        location: { pathname: '/release/66eb51fb-67b8-4eac-98db-a164e08de2b3' },
+        document: {
+            querySelector: selector => (selector === '.releaseheader' ? header : null),
+            querySelectorAll: () => [link],
+            createElement: () => ({ setAttribute() {} }),
+            head: { append() {} },
+        },
+    });
+    vm.runInContext(script, context);
+    assert.equal(buttons.length, 1);
+    assert.equal(buttons[0].href, 'https://flacdownloader.com/en/tidal/?q=Innervisions%20Monsoon%20Coast');
+    assert.equal(buttons[0].title, 'Search Tidal for Innervisions Monsoon Coast');
 });
 
 test('ignores unsupported links', () => {

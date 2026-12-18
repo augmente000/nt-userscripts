@@ -9,8 +9,8 @@ function isDeezerAlbumUrl(url: URL): boolean {
 
 function getReleaseSearchQuery(): string | null {
     const header = document.querySelector('.releaseheader');
-    // Read only the title link, excluding the sibling disambiguation comment and actions.
-    const title = header?.querySelector('h1 > a')?.textContent?.trim();
+    // The title link may be wrapped in span.mp. Exclude disambiguation comments and actions.
+    const title = header?.querySelector('h1 a[href^="/release/"]')?.textContent?.trim();
     const artist = header?.querySelector('.subheader > bdi')?.textContent?.trim();
     return title && artist ? `${artist} ${title}`.replace(/\s+/g, ' ') : null;
 }
