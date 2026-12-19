@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         New-Team Radikal Wayback
 // @description  Finds archived Radikal images on topic pages with cached lookups and image download controls.
-// @version      2026.12.19.1
+// @version      2026.12.19.2
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/610605
 // @downloadURL  https://update.greasyfork.org/scripts/610605/New-Team%20Radikal%20Wayback.user.js
@@ -190,13 +190,17 @@
         button.nt-wb-badge:disabled { cursor:default; opacity:1; color:white; }
         button.nt-wb-badge[data-state="queued"] { background:#7c3aed; }
         button.nt-wb-badge[data-state="checking"] { background:#0369a1; box-shadow:0 0 0 1px #0008, 0 0 8px #38bdf8; }
-        button.nt-wb-badge[data-state="found"] { background:#15803d; box-shadow:0 0 0 1px #0008, 0 0 8px #4ade80; }
+        button.nt-wb-badge:is([data-state="found"], [data-state="downloading"]) { background:#15803d; box-shadow:0 0 0 1px #0008, 0 0 8px #4ade80; }
         button.nt-wb-badge[data-state="missing"] { background:#be123c; }
         button.nt-wb-badge[data-state="error"] { background:#fbbf24; color:#422006; }
         button.nt-wb-badge:enabled:hover { filter:brightness(1.2); }
         button.nt-wb-badge:focus-visible { outline:2px solid #38bdf8; outline-offset:2px; }
-        button.nt-wb-badge[data-state="checking"]::before { content:''; width:10px; height:10px;
+        button.nt-wb-badge:is([data-state="checking"], [data-state="downloading"])::before,
+        .nt-wb-download:disabled::before { content:''; width:10px; height:10px; box-sizing:content-box;
             border:2px solid #7dd3fc; border-top-color:white; border-radius:50%; animation:nt-wb-spin .8s linear infinite; }
+        button.nt-wb-badge[data-state="downloading"]::before, .nt-wb-download:disabled::before {
+            border-color:#86efac; border-top-color:white; }
+        button.nt-wb-badge[data-state="downloading"] { cursor:wait; }
         @keyframes nt-wb-spin { to { transform:rotate(360deg); } }
         .nt-wb-toasts { position:fixed; right:16px; bottom:16px; z-index:10001; display:grid;
             gap:8px; max-height:50vh; overflow:auto; max-width:min(360px, calc(100vw - 32px)); }
@@ -207,7 +211,9 @@
             background:#33475b; background-image:none; color:#fff; border:1px solid #71869b;
             border-radius:4px; font:inherit; line-height:1.4; text-shadow:none; box-shadow:none;
             opacity:1; cursor:pointer; }
-        .nt-wb-toasts .nt-wb-toast button:hover { background:#47627d; color:#fff; }
+        .nt-wb-toasts .nt-wb-toast button:enabled:hover { background:#47627d; color:#fff; }
+        .nt-wb-toasts .nt-wb-toast .nt-wb-download { display:inline-flex; align-items:center; gap:6px; }
+        .nt-wb-toasts .nt-wb-toast .nt-wb-download:disabled { cursor:wait; }
         .nt-wb-toasts .nt-wb-toast button:focus-visible { outline:2px solid #9bd5ff; outline-offset:2px; }
     `;
       document.head.append(style);
@@ -216,9 +222,16 @@
       toasts.setAttribute('aria-live', 'polite');
       document.body.append(toasts);
       function download(snapshot, original) {
+        const record = records.get(original);
+        if (record.state === 'downloading') return;
+        record.state = 'downloading';
+        render(original);
         const name = new URL(original).pathname.split('/').pop() || 'radikal-image';
         void downloadArchivedImage(snapshot, name).catch(error => {
           toast(original, snapshot, error instanceof Error ? error.message : 'Download failed. Try again.');
+        }).finally(() => {
+          record.state = 'found';
+          render(original);
         });
       }
       function toast(original, snapshot, message = 'Archived Radikal image found') {
@@ -233,6 +246,8 @@
         link.textContent = 'Open archived image';
         const save = document.createElement('button');
         save.type = 'button';
+        save.className = 'nt-wb-download';
+        save.dataset['url'] = original;
         save.textContent = 'Download';
         save.onclick = () => download(snapshot, original);
         const close = document.createElement('button');
@@ -243,7 +258,11 @@
         box.append(text, link, save, close);
         toasts.append(box);
         while (toasts.childElementCount > 5) toasts.firstElementChild?.remove();
-        setTimeout(() => box.remove(), 20000);
+        const dismiss = () => {
+          if (!box.isConnected) return;
+          if (records.get(original)?.state === 'downloading') setTimeout(dismiss, 20000);else box.remove();
+        };
+        setTimeout(dismiss, 20000);
       }
       function render(url) {
         const record = records.get(url);
@@ -251,6 +270,7 @@
           queued: 'Waiting for Wayback lookup',
           checking: 'Checking Wayback…',
           found: 'Download archived image',
+          downloading: 'Downloading archived image…',
           missing: 'No archived image found',
           error: 'Wayback lookup failed. Click to retry.'
         };
@@ -275,12 +295,19 @@
           }[record.state] ?? '';
           badge.title = labels[record.state] ?? '';
           badge.setAttribute('aria-label', badge.title);
+          badge.setAttribute('aria-busy', String(record.state === 'checking' || record.state === 'downloading'));
           badge.disabled = record.state !== 'found' && record.state !== 'error';
           badge.onclick = event => {
             event.preventDefault();
             event.stopPropagation();
             if (record.snapshot) download(record.snapshot, url);else if (record.state === 'error') check(url);
           };
+        }
+        for (const button of toasts.querySelectorAll('.nt-wb-download')) {
+          if (button.dataset['url'] !== url) continue;
+          button.disabled = record.state === 'downloading';
+          button.textContent = button.disabled ? 'Downloading…' : 'Download';
+          button.setAttribute('aria-busy', String(button.disabled));
         }
         schedulePosition();
       }
