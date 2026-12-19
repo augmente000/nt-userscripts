@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         New-Team Radikal Wayback
 // @description  Finds archived Radikal images on topic pages with cached lookups and image download controls.
-// @version      2026.12.19.6
+// @version      2026.12.19.7
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/610605
 // @downloadURL  https://update.greasyfork.org/scripts/610605/New-Team%20Radikal%20Wayback.user.js
@@ -191,8 +191,14 @@
       const style = document.createElement('style');
       style.textContent = `
         img.nt-wb-image { min-width:24px; min-height:24px; }
-        input.nt-wb-url { display:block; box-sizing:border-box; width:420px; max-width:100%;
-            margin:3px 0 6px; padding:2px 4px; font:11px/1.4 monospace; cursor:text; }
+        .nt-wb-image-wrap { display:inline-flex; flex-direction:column; max-width:100%; vertical-align:top; }
+        .nt-wb-image-wrap :is(a, var.postImg, img.nt-wb-image) { float:none !important; }
+        .nt-wb-image-wrap input.nt-wb-url { display:block; box-sizing:border-box; width:0; min-width:100%;
+            margin:4px 0 6px; padding:4px 8px; appearance:none; border:1px solid #ced4da;
+            border-radius:4px; background:#f8f9fa; color:#212529; font:12px/1.5 monospace;
+            text-align:left; box-shadow:inset 0 1px 2px #0001; cursor:text; }
+        .nt-wb-image-wrap input.nt-wb-url:focus { outline:0; border-color:#86b7fe;
+            box-shadow:0 0 0 3px #0d6efd40; }
         input.nt-wb-url[hidden] { display:none !important; }
         button.nt-wb-badge { position:absolute; z-index:10000; box-sizing:border-box;
             width:22px; height:22px; padding:0; margin:0; appearance:none;
@@ -273,6 +279,27 @@
       };
       panel.append(header, list);
       document.body.append(panel);
+      function attachUrlField(image, wrapper, urlField) {
+        const link = image.closest('a');
+        const postImage = image.closest('var.postImg');
+        const container = link?.querySelectorAll('img').length === 1 ? link : postImage?.querySelectorAll('img').length === 1 ? postImage : image;
+        if (container.parentElement === wrapper) {
+          if (urlField.parentElement !== wrapper) wrapper.append(urlField);
+          return;
+        }
+
+        // Transfer any float on the linked image or its inner markup to the combined image and URL box.
+        let floating = 'none';
+        for (let element = image; element; element = element.parentElement) {
+          const value = getComputedStyle(element).cssFloat;
+          if (value !== 'none') floating = value;
+          if (element === container) break;
+        }
+        wrapper.replaceWith(...wrapper.childNodes);
+        wrapper.style.cssFloat = floating;
+        container.before(wrapper);
+        wrapper.append(container, urlField);
+      }
       function activate(url) {
         const record = records.get(url);
         if (record.state === 'error') check(url);else if (record.snapshot && (record.state === 'found' || record.state === 'download-error')) {
@@ -353,15 +380,24 @@
             badge.type = 'button';
             badge.className = 'nt-wb-badge';
             document.body.append(badge);
+            const wrapper = document.createElement('span');
+            wrapper.className = 'nt-wb-image-wrap';
             const urlField = document.createElement('input');
             urlField.type = 'text';
             urlField.className = 'nt-wb-url';
             urlField.readOnly = true;
             urlField.setAttribute('aria-label', 'Original Radikal image URL');
             urlField.addEventListener('focus', () => urlField.select());
-            (image.closest('a') ?? image.closest('var.postImg') ?? image).after(urlField);
+            urlField.addEventListener('click', event => {
+              event.preventDefault();
+              event.stopPropagation();
+              urlField.focus();
+              urlField.select();
+            });
+            attachUrlField(image, wrapper, urlField);
             control = {
               badge,
+              wrapper,
               urlField
             };
             controls.set(image, control);
@@ -457,17 +493,18 @@
           positioning = false;
           for (const [image, {
             badge,
+            wrapper,
             urlField
           }] of controls) {
             if (!image.isConnected || !imageUrls.has(image)) {
               badge.remove();
               urlField.remove();
+              wrapper.replaceWith(...wrapper.childNodes);
               controls.delete(image);
               resize.unobserve(image);
               continue;
             }
-            const container = image.closest('a') ?? image.closest('var.postImg') ?? image;
-            if (urlField.parentElement !== container.parentElement) container.after(urlField);
+            attachUrlField(image, wrapper, urlField);
             const rect = image.getBoundingClientRect();
             const imageVisible = image.checkVisibility();
             const visible = imageVisible && rect.width >= 22 && rect.height >= 22;
