@@ -1,4 +1,4 @@
-import { radikalUrl, WaybackQueue, type Snapshot } from './wayback.ts';
+import { downloadArchivedImage, radikalUrl, WaybackQueue, type Snapshot } from './wayback.ts';
 
 if (window.top === window.self) start();
 
@@ -46,17 +46,9 @@ function start(): void {
 
     function download(snapshot: Snapshot, original: string): void {
         const name = new URL(original).pathname.split('/').pop() || 'radikal-image';
-        try {
-            GM_download({
-                url: snapshot.downloadUrl,
-                name,
-                saveAs: true,
-                onerror: () =>
-                    toast(original, snapshot, 'Download failed. Open the archived image to save it manually.'),
-            });
-        } catch {
-            toast(original, snapshot, 'Download unavailable. Open the archived image to save it manually.');
-        }
+        void downloadArchivedImage(snapshot, name).catch(error => {
+            toast(original, snapshot, error instanceof Error ? error.message : 'Download failed. Try again.');
+        });
     }
 
     function toast(original: string, snapshot: Snapshot, message = 'Archived Radikal image found'): void {

@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseSnapshot, radikalUrl, WaybackQueue } from '../src/userscripts/new-team-radikal-wayback/wayback.ts';
+import {
+    downloadArchivedImage,
+    parseSnapshot,
+    radikalUrl,
+    WaybackQueue,
+} from '../src/userscripts/new-team-radikal-wayback/wayback.ts';
 
 const original = 'http://s020.radikal.ru/i723/1701/bd/760bbf5a3e8e.png';
 const capture = JSON.stringify({
@@ -33,6 +38,44 @@ test('distinguishes an empty archive result from failures and constructs raw dow
     ]) {
         assert.throws(() => parseSnapshot(body));
     }
+});
+
+test('downloads only verified image bytes and rejects archive maintenance pages even with HTTP 200', async () => {
+    const snapshot = parseSnapshot(capture);
+    const maintenance = new TextEncoder().encode('<html><title>Internet Archive: Temporarily Offline</title></html>');
+    const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+        'base64',
+    );
+    const image = Uint8Array.from(png);
+    const requests = [];
+    const downloads = [];
+    let response = { status: 200, response: maintenance.buffer, responseHeaders: 'Content-Type: image/png' };
+    globalThis.GM_xmlhttpRequest = options => {
+        requests.push(options);
+        options.onload(response);
+    };
+    globalThis.GM_download = options => {
+        downloads.push(options);
+        options.onload();
+    };
+
+    await assert.rejects(downloadArchivedImage(snapshot, 'image.png'), /did not return an image/);
+    response = { ...response, status: 503 };
+    await assert.rejects(downloadArchivedImage(snapshot, 'image.png'), /HTTP 503/);
+    assert.equal(downloads.length, 0);
+
+    response = { status: 200, response: image.buffer, responseHeaders: 'Content-Type: application/octet-stream' };
+    await downloadArchivedImage(snapshot, 'image.png');
+    assert.equal(requests.length, 3);
+    assert.ok(
+        requests.every(request => request.url === snapshot.downloadUrl && request.responseType === 'arraybuffer'),
+    );
+    assert.equal(downloads.length, 1);
+    assert.equal(downloads[0].name, 'image.png');
+    assert.equal(downloads[0].saveAs, true);
+    assert.equal(downloads[0].url.type, 'image/png');
+    assert.deepEqual(new Uint8Array(await downloads[0].url.arrayBuffer()), image);
 });
 
 test('deduplicates in-flight requests, persists hits and misses, spaces requests, and retries errors', async t => {

@@ -56,7 +56,7 @@ interface GmDownloadDetails {
     onload?: () => void;
     onprogress?: (progress: GmDownloadProgress) => void;
     saveAs?: boolean;
-    url: string;
+    url: string | Blob;
 }
 
 declare function GM_download(details: GmDownloadDetails): GmAbortHandle;

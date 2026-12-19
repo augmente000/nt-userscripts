@@ -40,6 +40,68 @@ export function parseSnapshot(text: string): Snapshot | null {
     return { url: url.href, downloadUrl: url.href.replace(/(\/web\/\d{14})\//, '$1id_/') };
 }
 
+function imageType(buffer: ArrayBuffer): string | undefined {
+    const bytes = new Uint8Array(buffer);
+    const matches = (signature: number[]) => signature.every((byte, i) => bytes[i] === byte);
+    const header = String.fromCharCode(...bytes.subarray(0, 12));
+
+    if (matches([0xff, 0xd8, 0xff])) return 'image/jpeg';
+    if (matches([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+    if (header.startsWith('GIF87a') || header.startsWith('GIF89a')) return 'image/gif';
+    if (header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP') return 'image/webp';
+    if (header.startsWith('BM') && bytes.length >= 14) return 'image/bmp';
+    if (header.slice(4, 8) === 'ftyp') {
+        if (header.slice(8, 12) === 'avif' || header.slice(8, 12) === 'avis') return 'image/avif';
+        const end = Math.min(new DataView(buffer).getUint32(0), bytes.length);
+        for (let offset = 16; offset + 4 <= end; offset += 4) {
+            const brand = String.fromCharCode(...bytes.subarray(offset, offset + 4));
+            if (brand === 'avif' || brand === 'avis') return 'image/avif';
+        }
+    }
+    return undefined;
+}
+
+export async function downloadArchivedImage(snapshot: Snapshot, name: string): Promise<void> {
+    const image = await new Promise<Blob>((resolve, reject) => {
+        GM_xmlhttpRequest({
+            method: 'GET',
+            url: snapshot.downloadUrl,
+            responseType: 'arraybuffer',
+            timeout: 30000,
+            onload: response => {
+                if (response.status !== 200) {
+                    reject(new Error(`Wayback returned HTTP ${response.status}. Try again later.`));
+                    return;
+                }
+                const body = response.response;
+                if (body instanceof ArrayBuffer) {
+                    const type = imageType(body);
+                    if (type) {
+                        resolve(new Blob([body], { type }));
+                        return;
+                    }
+                }
+                reject(new Error('Wayback did not return an image. It may be temporarily offline. Try again later.'));
+            },
+            onerror: () => reject(new Error('Wayback network error. Try again later.')),
+            ontimeout: () => reject(new Error('Wayback request timed out. Try again later.')),
+            onabort: () => reject(new Error('Wayback request aborted. Try again.')),
+        });
+    });
+
+    // Save the validated response itself, so a second archive request cannot return an error page.
+    await new Promise<void>((resolve, reject) => {
+        GM_download({
+            url: image,
+            name,
+            saveAs: true,
+            onload: resolve,
+            onabort: resolve,
+            onerror: () => reject(new Error('Download failed. Open the archived image to save it manually.')),
+        });
+    });
+}
+
 function requestSnapshot(url: string): Promise<Snapshot | null> {
     return new Promise((resolve, reject) => {
         GM_xmlhttpRequest({
