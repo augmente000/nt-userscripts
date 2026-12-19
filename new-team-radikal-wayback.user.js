@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         New-Team Radikal Wayback
 // @description  Finds archived Radikal images on topic pages with cached lookups and image download controls.
-// @version      2026.12.19.2
+// @version      2026.12.19.3
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/610605
 // @downloadURL  https://update.greasyfork.org/scripts/610605/New-Team%20Radikal%20Wayback.user.js
@@ -203,17 +203,21 @@
         button.nt-wb-badge[data-state="downloading"] { cursor:wait; }
         @keyframes nt-wb-spin { to { transform:rotate(360deg); } }
         .nt-wb-toasts { position:fixed; right:16px; bottom:16px; z-index:10001; display:grid;
-            gap:8px; max-height:50vh; overflow:auto; max-width:min(360px, calc(100vw - 32px)); }
+            justify-items:end; gap:8px; max-height:50vh; overflow:auto; max-width:min(360px, calc(100vw - 32px)); }
         .nt-wb-toast { background:#17212ef5; color:white; padding:12px; border-radius:8px;
+            box-sizing:border-box; width:max-content; max-width:100%; min-width:0;
             box-shadow:0 2px 10px #0006; font:13px/1.5 sans-serif; overflow-wrap:anywhere; }
-        .nt-wb-toast a { color:#9bd5ff; margin-right:12px; }
-        .nt-wb-toasts .nt-wb-toast button { appearance:none; margin:4px 0 0 8px; padding:4px 8px;
+        .nt-wb-toast a { color:#9bd5ff; }
+        .nt-wb-toast-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:6px; }
+        .nt-wb-toasts .nt-wb-toast button { appearance:none; margin:0; padding:4px 8px;
             background:#33475b; background-image:none; color:#fff; border:1px solid #71869b;
             border-radius:4px; font:inherit; line-height:1.4; text-shadow:none; box-shadow:none;
             opacity:1; cursor:pointer; }
         .nt-wb-toasts .nt-wb-toast button:enabled:hover { background:#47627d; color:#fff; }
-        .nt-wb-toasts .nt-wb-toast .nt-wb-download { display:inline-flex; align-items:center; gap:6px; }
+        .nt-wb-toasts .nt-wb-toast .nt-wb-download { position:relative; margin-inline-start:auto; }
         .nt-wb-toasts .nt-wb-toast .nt-wb-download:disabled { cursor:wait; }
+        .nt-wb-download:disabled span { visibility:hidden; }
+        .nt-wb-download:disabled::before { position:absolute; inset:0; margin:auto; }
         .nt-wb-toasts .nt-wb-toast button:focus-visible { outline:2px solid #9bd5ff; outline-offset:2px; }
     `;
       document.head.append(style);
@@ -238,7 +242,11 @@
         const box = document.createElement('div');
         box.className = 'nt-wb-toast';
         const text = document.createElement('div');
-        text.textContent = `${message}: ${new URL(original).pathname.split('/').pop()}`;
+        text.textContent = message;
+        const filename = document.createElement('div');
+        filename.textContent = new URL(original).pathname.split('/').pop() || 'radikal-image';
+        const actions = document.createElement('div');
+        actions.className = 'nt-wb-toast-actions';
         const link = document.createElement('a');
         link.href = snapshot.url;
         link.target = '_blank';
@@ -248,14 +256,17 @@
         save.type = 'button';
         save.className = 'nt-wb-download';
         save.dataset['url'] = original;
-        save.textContent = 'Download';
+        const label = document.createElement('span');
+        label.textContent = 'Download';
+        save.append(label);
         save.onclick = () => download(snapshot, original);
         const close = document.createElement('button');
         close.type = 'button';
         close.textContent = '×';
         close.setAttribute('aria-label', 'Dismiss notification');
         close.onclick = () => box.remove();
-        box.append(text, link, save, close);
+        actions.append(link, save, close);
+        box.append(text, filename, actions);
         toasts.append(box);
         while (toasts.childElementCount > 5) toasts.firstElementChild?.remove();
         const dismiss = () => {
@@ -306,7 +317,7 @@
         for (const button of toasts.querySelectorAll('.nt-wb-download')) {
           if (button.dataset['url'] !== url) continue;
           button.disabled = record.state === 'downloading';
-          button.textContent = button.disabled ? 'Downloading…' : 'Download';
+          button.setAttribute('aria-label', button.disabled ? 'Downloading archived image…' : 'Download archived image');
           button.setAttribute('aria-busy', String(button.disabled));
         }
         schedulePosition();
