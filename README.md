@@ -2,9 +2,9 @@
 
 ## New-Team Radikal Wayback
 
-Install [the built userscript](dist/new-team-radikal-wayback.user.js) in Tampermonkey to check Radikal image `src` URLs on New-Team topic pages. Each image gets a small control in its top-right corner: ⌛ queued, a spinning ring while checking, ↓ to download an archived image, ∅ for no capture, or ⚠ to retry a failed lookup. Matches also show a temporary toast with an archive link and download button.
+Install [the built userscript](dist/new-team-radikal-wayback.user.js) in Tampermonkey to check Radikal image `src` URLs on New-Team topic pages. Each image gets a small control in its top-right corner: ⌛ queued, a spinning ring while checking or downloading, ↓ to download an archived image, ∅ for no capture, or ⚠ to retry a failed lookup or download. A collapsible, scrollable panel lists all detected Radikal image URLs and their current status, with archive links and download or retry buttons where available.
 
-Matches and misses are stored persistently in userscript storage with no expiry. Duplicate URLs share one lookup; requests run sequentially with at least one second after each response. On browsers with Web Locks, tabs on the same forum origin share the queue lock. Network errors are not cached. Downloads use Wayback's raw capture URL; if the userscript manager cannot download it, the toast provides a link for manual saving.
+Matches and misses are stored persistently in userscript storage with no expiry. Duplicate URLs share one lookup and one panel entry; requests run sequentially with at least one second after each response. On browsers with Web Locks, tabs on the same forum origin share the queue lock. Network errors are not cached. Downloads validate the response from Wayback's raw capture URL before saving it. Download failures appear in the same panel entry, which provides a retry button and an archive link for manual saving.
 
 Run the lookup regression tests with `node --test tests/radikal-wayback.test.mjs`.
 

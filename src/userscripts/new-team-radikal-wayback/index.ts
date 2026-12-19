@@ -1,10 +1,29 @@
-import { downloadArchivedImage, radikalUrl, WaybackQueue, type Snapshot } from './wayback.ts';
+import { downloadArchivedImage, radikalUrl, WaybackQueue, type LookupState, type Snapshot } from './wayback.ts';
 
 if (window.top === window.self) start();
 
+type ImageState = LookupState | 'found' | 'missing' | 'error' | 'downloading' | 'download-error';
+
+interface ImageRow {
+    element: HTMLDivElement;
+    icon: HTMLSpanElement;
+    status: HTMLDivElement;
+    link: HTMLAnchorElement;
+    action: HTMLButtonElement;
+    label: HTMLSpanElement;
+}
+
+interface ImageRecord {
+    images: Set<HTMLImageElement>;
+    state: ImageState;
+    snapshot?: Snapshot;
+    error?: string;
+    row: ImageRow;
+}
+
 function start(): void {
     const queue = new WaybackQueue();
-    const records = new Map<string, { images: Set<HTMLImageElement>; state: string; snapshot?: Snapshot }>();
+    const records = new Map<string, ImageRecord>();
     const badges = new Map<HTMLImageElement, HTMLButtonElement>();
     const imageUrls = new WeakMap<HTMLImageElement, string>();
     const style = document.createElement('style');
@@ -20,105 +39,148 @@ function start(): void {
         button.nt-wb-badge[data-state="checking"] { background:#0369a1; box-shadow:0 0 0 1px #0008, 0 0 8px #38bdf8; }
         button.nt-wb-badge:is([data-state="found"], [data-state="downloading"]) { background:#15803d; box-shadow:0 0 0 1px #0008, 0 0 8px #4ade80; }
         button.nt-wb-badge[data-state="missing"] { background:#be123c; }
-        button.nt-wb-badge[data-state="error"] { background:#fbbf24; color:#422006; }
+        button.nt-wb-badge:is([data-state="error"], [data-state="download-error"]) { background:#fbbf24; color:#422006; }
         button.nt-wb-badge:enabled:hover { filter:brightness(1.2); }
         button.nt-wb-badge:focus-visible { outline:2px solid #38bdf8; outline-offset:2px; }
         button.nt-wb-badge:is([data-state="checking"], [data-state="downloading"])::before,
-        .nt-wb-download:disabled::before { content:''; width:10px; height:10px; box-sizing:content-box;
+        .nt-wb-row[data-state="checking"] .nt-wb-status-icon::before,
+        .nt-wb-row[data-state="downloading"] .nt-wb-action::before { content:''; width:10px; height:10px; box-sizing:content-box;
             border:2px solid #7dd3fc; border-top-color:white; border-radius:50%; animation:nt-wb-spin .8s linear infinite; }
-        button.nt-wb-badge[data-state="downloading"]::before, .nt-wb-download:disabled::before {
+        button.nt-wb-badge[data-state="downloading"]::before, .nt-wb-row[data-state="downloading"] .nt-wb-action::before {
             border-color:#86efac; border-top-color:white; }
         button.nt-wb-badge[data-state="downloading"] { cursor:wait; }
         @keyframes nt-wb-spin { to { transform:rotate(360deg); } }
-        .nt-wb-toasts { position:fixed; right:16px; bottom:16px; z-index:10001; display:grid;
-            justify-items:end; gap:8px; max-height:50vh; overflow:auto; max-width:min(360px, calc(100vw - 32px)); }
-        .nt-wb-toast { background:#17212ef5; color:white; padding:12px; border-radius:8px;
-            box-sizing:border-box; width:max-content; max-width:100%; min-width:0;
-            box-shadow:0 2px 10px #0006; font:13px/1.5 sans-serif; overflow-wrap:anywhere; }
-        .nt-wb-toast a { color:#9bd5ff; }
-        .nt-wb-toast-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:6px; }
-        .nt-wb-toasts .nt-wb-toast button { appearance:none; margin:0; padding:4px 8px;
-            background:#33475b; background-image:none; color:#fff; border:1px solid #71869b;
-            border-radius:4px; font:inherit; line-height:1.4; text-shadow:none; box-shadow:none;
-            opacity:1; cursor:pointer; }
-        .nt-wb-toasts .nt-wb-toast button:enabled:hover { background:#47627d; color:#fff; }
-        .nt-wb-toasts .nt-wb-toast .nt-wb-download { position:relative; margin-inline-start:auto; }
-        .nt-wb-toasts .nt-wb-toast .nt-wb-download:disabled { cursor:wait; }
-        .nt-wb-download:disabled span { visibility:hidden; }
-        .nt-wb-download:disabled::before { position:absolute; inset:0; margin:auto; }
-        .nt-wb-toasts .nt-wb-toast button:focus-visible { outline:2px solid #9bd5ff; outline-offset:2px; }
+        .nt-wb-panel { position:fixed; right:16px; bottom:16px; z-index:10001;
+            box-sizing:border-box; width:min(340px, calc(100vw - 32px)); max-height:50vh;
+            display:flex; flex-direction:column; background:#17212ef5; color:white; border:1px solid #71869b;
+            border-radius:8px; box-shadow:0 2px 10px #0006; font:13px/1.4 sans-serif; overflow:hidden; }
+        .nt-wb-panel [hidden], .nt-wb-panel[hidden] { display:none !important; }
+        .nt-wb-panel button { appearance:none; margin:0; background:#33475b; background-image:none;
+            color:#fff; border:1px solid #71869b; border-radius:4px; font:inherit; line-height:1.4;
+            text-shadow:none; box-shadow:none; opacity:1; cursor:pointer; }
+        .nt-wb-panel button:enabled:hover { background:#47627d; color:#fff; }
+        .nt-wb-panel button:focus-visible, .nt-wb-panel a:focus-visible { outline:2px solid #9bd5ff; outline-offset:2px; }
+        .nt-wb-panel .nt-wb-header { display:flex; align-items:center; justify-content:space-between;
+            box-sizing:border-box; flex-shrink:0; width:100%; padding:8px 10px; text-align:left; font-weight:bold;
+            border:0; border-radius:0; background:#263647; }
+        .nt-wb-header::after { content:'▾'; color:#b8c5d3; }
+        .nt-wb-header[aria-expanded="false"]::after { content:'▸'; }
+        .nt-wb-list { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+        .nt-wb-row { display:grid; grid-template-columns:18px minmax(0,1fr) 24px 68px; gap:7px;
+            align-items:center; padding:7px 9px; border-top:1px solid #ffffff18; }
+        .nt-wb-status-icon { display:grid; place-items:center; width:18px; height:18px;
+            font:bold 15px/1 sans-serif; color:#b8c5d3; }
+        .nt-wb-row[data-state="found"] .nt-wb-status-icon,
+        .nt-wb-row[data-state="downloading"] .nt-wb-status-icon { color:#86efac; }
+        .nt-wb-row[data-state="missing"] .nt-wb-status-icon { color:#fda4af; }
+        .nt-wb-row:is([data-state="error"], [data-state="download-error"]) .nt-wb-status-icon { color:#fbbf24; }
+        .nt-wb-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .nt-wb-status { font-size:11px; color:#b8c5d3; overflow-wrap:anywhere; }
+        .nt-wb-row[data-state="found"] .nt-wb-status { color:#86efac; }
+        .nt-wb-row[data-state="missing"] .nt-wb-status { color:#fda4af; }
+        .nt-wb-row:is([data-state="error"], [data-state="download-error"]) .nt-wb-status { color:#fbbf24; }
+        .nt-wb-panel .nt-wb-archive-link { grid-column:3; display:grid; place-items:center;
+            color:#9bd5ff; text-decoration:none; font-size:17px; width:24px; height:28px; border-radius:4px; }
+        .nt-wb-panel .nt-wb-archive-link:hover { background:#33475b; }
+        .nt-wb-panel .nt-wb-action { grid-column:4; position:relative; width:68px; height:28px;
+            box-sizing:border-box; padding:0 4px; font-size:12px; }
+        .nt-wb-row[data-state="downloading"] .nt-wb-action { cursor:wait; }
+        .nt-wb-row[data-state="downloading"] .nt-wb-action span { visibility:hidden; }
+        .nt-wb-row[data-state="downloading"] .nt-wb-action::before { position:absolute; inset:0; margin:auto; }
     `;
     document.head.append(style);
-    const toasts = document.createElement('div');
-    toasts.className = 'nt-wb-toasts';
-    toasts.setAttribute('aria-live', 'polite');
-    document.body.append(toasts);
+    const panel = document.createElement('section');
+    panel.className = 'nt-wb-panel';
+    panel.setAttribute('aria-label', 'Radikal images');
+    panel.hidden = true;
+    const header = document.createElement('button');
+    header.type = 'button';
+    header.className = 'nt-wb-header';
+    header.setAttribute('aria-expanded', 'true');
+    const list = document.createElement('div');
+    list.className = 'nt-wb-list';
+    list.id = 'nt-wb-image-list';
+    list.setAttribute('role', 'list');
+    header.setAttribute('aria-controls', list.id);
+    header.onclick = () => {
+        list.hidden = !list.hidden;
+        header.setAttribute('aria-expanded', String(!list.hidden));
+    };
+    panel.append(header, list);
+    document.body.append(panel);
+
+    function activate(url: string): void {
+        const record = records.get(url)!;
+        if (record.state === 'error') check(url);
+        else if (record.snapshot && (record.state === 'found' || record.state === 'download-error')) {
+            download(record.snapshot, url);
+        }
+    }
 
     function download(snapshot: Snapshot, original: string): void {
         const record = records.get(original)!;
-        if (record.state === 'downloading') return;
         record.state = 'downloading';
+        delete record.error;
         render(original);
         const name = new URL(original).pathname.split('/').pop() || 'radikal-image';
         void downloadArchivedImage(snapshot, name)
-            .catch(error => {
-                toast(original, snapshot, error instanceof Error ? error.message : 'Download failed. Try again.');
-            })
-            .finally(() => {
+            .then(() => {
                 record.state = 'found';
-                render(original);
-            });
+            })
+            .catch(error => {
+                record.state = 'download-error';
+                record.error = error instanceof Error ? error.message : 'Download failed. Try again.';
+            })
+            .finally(() => render(original));
     }
 
-    function toast(original: string, snapshot: Snapshot, message = 'Archived Radikal image found'): void {
-        const box = document.createElement('div');
-        box.className = 'nt-wb-toast';
-        const text = document.createElement('div');
-        text.textContent = message;
+    function createRow(original: string): ImageRow {
+        const element = document.createElement('div');
+        element.className = 'nt-wb-row';
+        element.setAttribute('role', 'listitem');
+        const icon = document.createElement('span');
+        icon.className = 'nt-wb-status-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        const details = document.createElement('div');
         const filename = document.createElement('div');
+        filename.className = 'nt-wb-name';
         filename.textContent = new URL(original).pathname.split('/').pop() || 'radikal-image';
-        const actions = document.createElement('div');
-        actions.className = 'nt-wb-toast-actions';
+        filename.title = original;
+        const status = document.createElement('div');
+        status.className = 'nt-wb-status';
+        details.append(filename, status);
         const link = document.createElement('a');
-        link.href = snapshot.url;
+        link.className = 'nt-wb-archive-link';
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        link.textContent = 'Open archived image';
-        const save = document.createElement('button');
-        save.type = 'button';
-        save.className = 'nt-wb-download';
-        save.dataset['url'] = original;
+        link.textContent = '↗';
+        link.title = 'Open archived image';
+        link.setAttribute('aria-label', link.title);
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.className = 'nt-wb-action';
         const label = document.createElement('span');
-        label.textContent = 'Download';
-        save.append(label);
-        save.onclick = () => download(snapshot, original);
-        const close = document.createElement('button');
-        close.type = 'button';
-        close.textContent = '×';
-        close.setAttribute('aria-label', 'Dismiss notification');
-        close.onclick = () => box.remove();
-        actions.append(link, save, close);
-        box.append(text, filename, actions);
-        toasts.append(box);
-        while (toasts.childElementCount > 5) toasts.firstElementChild?.remove();
-        const dismiss = () => {
-            if (!box.isConnected) return;
-            if (records.get(original)?.state === 'downloading') setTimeout(dismiss, 20000);
-            else box.remove();
-        };
-        setTimeout(dismiss, 20000);
+        action.append(label);
+        action.onclick = () => activate(original);
+        element.append(icon, details, link, action);
+        list.append(element);
+        return { element, icon, status, link, action, label };
     }
 
     function render(url: string): void {
         const record = records.get(url)!;
-        const labels: Record<string, string> = {
+        const labels: Record<ImageState, string> = {
             queued: 'Waiting for Wayback lookup',
             checking: 'Checking Wayback…',
             found: 'Download archived image',
             downloading: 'Downloading archived image…',
             missing: 'No archived image found',
             error: 'Wayback lookup failed. Click to retry.',
+            'download-error': 'Download failed. Click to retry.',
         };
+        const retry = record.state === 'error' || record.state === 'download-error';
+        const canActivate = record.state === 'found' || retry;
+        const downloading = record.state === 'downloading';
         for (const image of record.images) {
             if (imageUrls.get(image) !== url) continue;
             let badge = badges.get(image);
@@ -131,34 +193,61 @@ function start(): void {
                 resize.observe(image);
             }
             badge.dataset['state'] = record.state;
-            badge.textContent =
-                { queued: '⌛', checking: '', found: '↓', missing: '∅', error: '⚠' }[record.state] ?? '';
-            badge.title = labels[record.state] ?? '';
+            badge.textContent = {
+                queued: '⌛',
+                checking: '',
+                found: '↓',
+                downloading: '',
+                missing: '∅',
+                error: '⚠',
+                'download-error': '⚠',
+            }[record.state];
+            badge.title = labels[record.state];
             badge.setAttribute('aria-label', badge.title);
             badge.setAttribute('aria-busy', String(record.state === 'checking' || record.state === 'downloading'));
-            badge.disabled = record.state !== 'found' && record.state !== 'error';
+            badge.disabled = !canActivate;
             badge.onclick = event => {
                 event.preventDefault();
                 event.stopPropagation();
-                if (record.snapshot) download(record.snapshot, url);
-                else if (record.state === 'error') check(url);
+                activate(url);
             };
         }
-        for (const button of toasts.querySelectorAll<HTMLButtonElement>('.nt-wb-download')) {
-            if (button.dataset['url'] !== url) continue;
-            button.disabled = record.state === 'downloading';
-            button.setAttribute(
-                'aria-label',
-                button.disabled ? 'Downloading archived image…' : 'Download archived image',
-            );
-            button.setAttribute('aria-busy', String(button.disabled));
-        }
+        const { element, icon, status, link, action, label } = record.row;
+        element.dataset['state'] = record.state;
+        icon.textContent = {
+            queued: '…',
+            checking: '',
+            found: '✓',
+            missing: '×',
+            error: '!',
+            downloading: '↓',
+            'download-error': '!',
+        }[record.state];
+        status.textContent =
+            record.error ??
+            {
+                queued: 'Queued',
+                checking: 'Checking…',
+                found: 'Found',
+                missing: 'Not found',
+                error: 'Lookup failed',
+                downloading: 'Downloading…',
+                'download-error': 'Download failed',
+            }[record.state];
+        link.hidden = !record.snapshot;
+        if (record.snapshot) link.href = record.snapshot.url;
+        action.hidden = !canActivate && !downloading;
+        action.disabled = !canActivate;
+        label.textContent = retry ? 'Retry' : 'Download';
+        action.setAttribute('aria-label', labels[record.state]);
+        action.setAttribute('aria-busy', String(downloading));
         schedulePosition();
     }
 
     function check(url: string): void {
         const record = records.get(url)!;
         record.state = 'queued';
+        delete record.error;
         render(url);
         void queue
             .lookup(url, state => {
@@ -167,14 +256,12 @@ function start(): void {
             })
             .then(snapshot => {
                 record.state = snapshot ? 'found' : 'missing';
-                if (snapshot) {
-                    record.snapshot = snapshot;
-                    toast(url, snapshot);
-                }
+                if (snapshot) record.snapshot = snapshot;
                 render(url);
             })
-            .catch(() => {
+            .catch(error => {
                 record.state = 'error';
+                record.error = error instanceof Error ? error.message : 'Wayback lookup failed';
                 render(url);
             });
     }
@@ -220,15 +307,28 @@ function start(): void {
                 existing.images.add(image);
                 render(url);
             } else {
-                records.set(url, { images: new Set([image]), state: 'queued' });
+                records.set(url, { images: new Set([image]), state: 'queued', row: createRow(url) });
                 check(url);
             }
         }
+        let count = 0;
+        for (const record of records.values()) {
+            for (const image of record.images) {
+                if (!image.isConnected) {
+                    record.images.delete(image);
+                    imageUrls.delete(image);
+                }
+            }
+            record.row.element.hidden = record.images.size === 0;
+            if (!record.row.element.hidden) count++;
+        }
+        panel.hidden = count === 0;
+        header.textContent = `Radikal images (${count})`;
         schedulePosition();
     }
     let scanning = false;
     new MutationObserver(mutations => {
-        if (mutations.every(m => (m.target as Element).closest?.('.nt-wb-badge, .nt-wb-toasts'))) return;
+        if (mutations.every(m => (m.target as Element).closest?.('.nt-wb-badge, .nt-wb-panel'))) return;
         if (scanning) return;
         scanning = true;
         requestAnimationFrame(() => {
