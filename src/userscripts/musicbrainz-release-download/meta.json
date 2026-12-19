@@ -1,13 +1,18 @@
 {
     "name": "MusicBrainz Release Download",
     "description": "Adds download buttons on MusicBrainz release pages for Qobuz, Deezer and Tidal searches using FlacDownloader.",
-    "version": "2026.12.18.9",
+    "version": "2026.12.18.10",
     "author": "",
     "namespace": "https://github.com/augmente000/nt-userscripts",
     "downloadURL": "https://raw.githubusercontent.com/augmente000/nt-userscripts/dist/musicbrainz-release-download.user.js",
     "updateURL": "https://raw.githubusercontent.com/augmente000/nt-userscripts/dist/musicbrainz-release-download.user.js",
-    "match": ["https://*.musicbrainz.org/release/*", "https://flacdownloader.com/*"],
-    "grant": ["none"],
+    "match": [
+        "https://*.musicbrainz.org/release/*",
+        "https://flacdownloader.com/*"
+    ],
+    "grant": [
+        "none"
+    ],
     "runAt": "document-idle",
     "icon": "https://musicbrainz.org/static/images/favicons/favicon-32x32.png"
 }
