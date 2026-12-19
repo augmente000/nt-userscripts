@@ -7,6 +7,7 @@ type ImageState = LookupState | 'found' | 'missing' | 'error' | 'downloading' | 
 interface ImageRow {
     element: HTMLDivElement;
     icon: HTMLSpanElement;
+    thumbnail: HTMLImageElement;
     status: HTMLDivElement;
     link: HTMLAnchorElement;
     action: HTMLButtonElement;
@@ -78,10 +79,14 @@ function start(): void {
         .nt-wb-header::after { content:'▾'; color:#b8c5d3; }
         .nt-wb-header[aria-expanded="false"]::after { content:'▸'; }
         .nt-wb-list { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
-        .nt-wb-row { display:grid; grid-template-columns:18px minmax(0,1fr) 24px 68px; gap:7px;
+        .nt-wb-row { display:grid; grid-template-columns:33px minmax(0,1fr) 24px 68px; gap:7px;
             align-items:center; padding:7px 9px; border-top:1px solid #ffffff18; }
-        .nt-wb-status-icon { display:grid; place-items:center; width:18px; height:18px;
+        .nt-wb-status-icon { position:relative; display:grid; place-items:center; width:33px; height:33px;
             font:bold 15px/1 sans-serif; color:#b8c5d3; }
+        .nt-wb-status-icon > span, .nt-wb-status-icon::before { grid-area:1/1; }
+        .nt-wb-thumbnail { position:absolute; inset:0; display:block; width:33px; height:33px;
+            box-sizing:border-box; object-fit:contain; border-radius:3px; opacity:0; }
+        .nt-wb-thumbnail[data-loaded="true"] { opacity:1; }
         .nt-wb-row[data-state="found"] .nt-wb-status-icon,
         .nt-wb-row[data-state="downloading"] .nt-wb-status-icon { color:#86efac; }
         .nt-wb-row[data-state="missing"] .nt-wb-status-icon { color:#fda4af; }
@@ -177,9 +182,26 @@ function start(): void {
         const element = document.createElement('div');
         element.className = 'nt-wb-row';
         element.setAttribute('role', 'listitem');
+        const preview = document.createElement('span');
+        preview.className = 'nt-wb-status-icon';
+        preview.setAttribute('aria-hidden', 'true');
         const icon = document.createElement('span');
-        icon.className = 'nt-wb-status-icon';
-        icon.setAttribute('aria-hidden', 'true');
+        const thumbnail = document.createElement('img');
+        thumbnail.className = 'nt-wb-thumbnail';
+        thumbnail.alt = '';
+        thumbnail.loading = 'lazy';
+        thumbnail.decoding = 'async';
+        thumbnail.referrerPolicy = 'no-referrer';
+        thumbnail.hidden = true;
+        thumbnail.onload = () => {
+            thumbnail.dataset['loaded'] = 'true';
+            icon.hidden = true;
+        };
+        thumbnail.onerror = () => {
+            thumbnail.hidden = true;
+            icon.hidden = false;
+        };
+        preview.append(icon, thumbnail);
         const details = document.createElement('div');
         const filename = document.createElement('div');
         filename.className = 'nt-wb-name';
@@ -201,9 +223,9 @@ function start(): void {
         const label = document.createElement('span');
         action.append(label);
         action.onclick = () => activate(original);
-        element.append(icon, details, link, action);
+        element.append(preview, details, link, action);
         list.append(element);
-        return { element, icon, status, link, action, label };
+        return { element, icon, thumbnail, status, link, action, label };
     }
 
     function render(url: string): void {
@@ -272,7 +294,7 @@ function start(): void {
                 activate(url);
             };
         }
-        const { element, icon, status, link, action, label } = record.row;
+        const { element, icon, thumbnail, status, link, action, label } = record.row;
         element.dataset['state'] = record.state;
         icon.textContent = {
             queued: '…',
@@ -295,7 +317,15 @@ function start(): void {
                 'download-error': 'Download failed',
             }[record.state];
         link.hidden = !record.snapshot;
-        if (record.snapshot) link.href = record.snapshot.url;
+        if (record.snapshot) {
+            link.href = record.snapshot.url;
+            if (thumbnail.getAttribute('src') !== record.snapshot.downloadUrl) {
+                icon.hidden = false;
+                delete thumbnail.dataset['loaded'];
+                thumbnail.hidden = false;
+                thumbnail.src = record.snapshot.downloadUrl;
+            }
+        }
         action.hidden = !canActivate && !downloading;
         action.disabled = !canActivate;
         label.textContent = retry ? 'Retry' : 'Download';
@@ -355,7 +385,7 @@ function start(): void {
     const resize = new ResizeObserver(schedulePosition);
 
     function scan(): void {
-        for (const image of document.querySelectorAll('img')) {
+        for (const image of document.querySelectorAll<HTMLImageElement>('img:not(.nt-wb-thumbnail)')) {
             const url = radikalUrl(image.getAttribute('src'), location.href);
             const previous = imageUrls.get(image);
             if (url === previous || (!url && !previous)) continue;
