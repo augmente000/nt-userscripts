@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         New-Team Radikal Wayback
 // @description  Finds archived Radikal images on topic pages with cached lookups and image download controls.
-// @version      2026.12.19.5
+// @version      2026.12.19.6
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/610605
 // @downloadURL  https://update.greasyfork.org/scripts/610605/New-Team%20Radikal%20Wayback.user.js
@@ -186,11 +186,14 @@
     function start() {
       const queue = new WaybackQueue();
       const records = new Map();
-      const badges = new Map();
+      const controls = new Map();
       const imageUrls = new WeakMap();
       const style = document.createElement('style');
       style.textContent = `
         img.nt-wb-image { min-width:24px; min-height:24px; }
+        input.nt-wb-url { display:block; box-sizing:border-box; width:420px; max-width:100%;
+            margin:3px 0 6px; padding:2px 4px; font:11px/1.4 monospace; cursor:text; }
+        input.nt-wb-url[hidden] { display:none !important; }
         button.nt-wb-badge { position:absolute; z-index:10000; box-sizing:border-box;
             width:22px; height:22px; padding:0; margin:0; appearance:none;
             border:2px solid white; border-radius:50%; background:#6d28d9; color:white;
@@ -344,14 +347,33 @@
         const downloading = record.state === 'downloading';
         for (const image of record.images) {
           if (imageUrls.get(image) !== url) continue;
-          let badge = badges.get(image);
-          if (!badge) {
-            badge = document.createElement('button');
+          let control = controls.get(image);
+          if (!control) {
+            const badge = document.createElement('button');
             badge.type = 'button';
             badge.className = 'nt-wb-badge';
             document.body.append(badge);
-            badges.set(image, badge);
+            const urlField = document.createElement('input');
+            urlField.type = 'text';
+            urlField.className = 'nt-wb-url';
+            urlField.readOnly = true;
+            urlField.setAttribute('aria-label', 'Original Radikal image URL');
+            urlField.addEventListener('focus', () => urlField.select());
+            (image.closest('a') ?? image.closest('var.postImg') ?? image).after(urlField);
+            control = {
+              badge,
+              urlField
+            };
+            controls.set(image, control);
             resize.observe(image);
+          }
+          const {
+            badge,
+            urlField
+          } = control;
+          if (urlField.value !== url) {
+            urlField.value = url;
+            urlField.title = url;
           }
           badge.dataset['state'] = record.state;
           badge.textContent = {
@@ -433,15 +455,23 @@
         positioning = true;
         requestAnimationFrame(() => {
           positioning = false;
-          for (const [image, badge] of badges) {
+          for (const [image, {
+            badge,
+            urlField
+          }] of controls) {
             if (!image.isConnected || !imageUrls.has(image)) {
               badge.remove();
-              badges.delete(image);
+              urlField.remove();
+              controls.delete(image);
               resize.unobserve(image);
               continue;
             }
+            const container = image.closest('a') ?? image.closest('var.postImg') ?? image;
+            if (urlField.parentElement !== container.parentElement) container.after(urlField);
             const rect = image.getBoundingClientRect();
-            const visible = image.checkVisibility() && rect.width >= 22 && rect.height >= 22;
+            const imageVisible = image.checkVisibility();
+            const visible = imageVisible && rect.width >= 22 && rect.height >= 22;
+            urlField.hidden = !imageVisible;
             badge.style.display = visible ? 'grid' : 'none';
             badge.style.left = `${rect.right + window.scrollX - 22}px`;
             badge.style.top = `${rect.top + window.scrollY}px`;
@@ -492,7 +522,7 @@
       }
       let scanning = false;
       new MutationObserver(mutations => {
-        if (mutations.every(m => m.target.closest?.('.nt-wb-badge, .nt-wb-panel'))) return;
+        if (mutations.every(m => m.target.closest?.('.nt-wb-badge, .nt-wb-panel, .nt-wb-url'))) return;
         if (scanning) return;
         scanning = true;
         requestAnimationFrame(() => {
