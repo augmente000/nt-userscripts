@@ -89,17 +89,27 @@ export async function downloadArchivedImage(snapshot: Snapshot, name: string): P
         });
     });
 
-    // Save the validated response itself, so a second archive request cannot return an error page.
-    await new Promise<void>((resolve, reject) => {
-        GM_download({
-            url: image,
-            name,
-            saveAs: true,
-            onload: resolve,
-            onabort: resolve,
-            onerror: () => reject(new Error('Download failed. Open the archived image to save it manually.')),
-        });
-    });
+    // Verify that the browser can decode the received bytes before offering them as an image.
+    try {
+        const bitmap = await createImageBitmap(image);
+        bitmap.close();
+    } catch {
+        throw new Error('Wayback returned an invalid image. Try again later.');
+    }
+
+    // Download the local, validated bytes without asking the userscript manager to fetch a URL.
+    const url = URL.createObjectURL(image);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = name;
+    anchor.style.display = 'none';
+    try {
+        document.body.append(anchor);
+        anchor.click();
+    } finally {
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    }
 }
 
 function requestSnapshot(url: string): Promise<Snapshot | null> {

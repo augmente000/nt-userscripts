@@ -40,9 +40,10 @@ test('distinguishes an empty archive result from failures and constructs raw dow
     }
 });
 
-test('downloads only verified image bytes and rejects archive maintenance pages even with HTTP 200', async () => {
+test('saves only decoded local image bytes and rejects archive error pages even with HTTP 200', async t => {
     const snapshot = parseSnapshot(capture);
     const maintenance = new TextEncoder().encode('<html><title>Internet Archive: Temporarily Offline</title></html>');
+    const notFound = new TextEncoder().encode('<html>\r\n<head><title>404 Not Found</title></head>\r\n</html>');
     const png = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
         'base64',
@@ -50,32 +51,61 @@ test('downloads only verified image bytes and rejects archive maintenance pages 
     const image = Uint8Array.from(png);
     const requests = [];
     const downloads = [];
+    const decoded = [];
+    const cleanup = [];
     let response = { status: 200, response: maintenance.buffer, responseHeaders: 'Content-Type: image/png' };
     globalThis.GM_xmlhttpRequest = options => {
         requests.push(options);
         options.onload(response);
     };
-    globalThis.GM_download = options => {
-        downloads.push(options);
-        options.onload();
+    globalThis.GM_download = () => assert.fail('The userscript manager must never download a remote URL');
+    globalThis.createImageBitmap = async blob => {
+        decoded.push(blob);
+        if (blob.size !== image.byteLength) throw new Error('Invalid image');
+        return { close() {} };
     };
+    globalThis.document = {
+        createElement(tag) {
+            assert.equal(tag, 'a');
+            return {
+                style: {},
+                click() {
+                    downloads.push({ href: this.href, name: this.download });
+                },
+                remove() {},
+            };
+        },
+        body: { append() {} },
+    };
+    t.mock.method(globalThis, 'setTimeout', callback => cleanup.push(callback));
 
     await assert.rejects(downloadArchivedImage(snapshot, 'image.png'), /did not return an image/);
+    response = { ...response, response: notFound.buffer };
+    await assert.rejects(downloadArchivedImage(snapshot, 'image.png'), /did not return an image/);
+    response = { ...response, status: 404 };
+    await assert.rejects(downloadArchivedImage(snapshot, 'image.png'), /HTTP 404/);
     response = { ...response, status: 503 };
     await assert.rejects(downloadArchivedImage(snapshot, 'image.png'), /HTTP 503/);
+    assert.equal(decoded.length, 0);
+    response = { status: 200, response: image.slice(0, 8).buffer };
+    await assert.rejects(downloadArchivedImage(snapshot, 'image.png'), /invalid image/);
     assert.equal(downloads.length, 0);
 
     response = { status: 200, response: image.buffer, responseHeaders: 'Content-Type: application/octet-stream' };
     await downloadArchivedImage(snapshot, 'image.png');
-    assert.equal(requests.length, 3);
+    assert.equal(requests.length, 6);
     assert.ok(
         requests.every(request => request.url === snapshot.downloadUrl && request.responseType === 'arraybuffer'),
     );
     assert.equal(downloads.length, 1);
     assert.equal(downloads[0].name, 'image.png');
-    assert.equal(downloads[0].saveAs, true);
-    assert.equal(downloads[0].url.type, 'image/png');
-    assert.deepEqual(new Uint8Array(await downloads[0].url.arrayBuffer()), image);
+    assert.match(downloads[0].href, /^blob:/);
+    const saved = await fetch(downloads[0].href);
+    assert.equal(saved.headers.get('content-type'), 'image/png');
+    assert.deepEqual(new Uint8Array(await saved.arrayBuffer()), image);
+    assert.equal(decoded.length, 2);
+    assert.equal(cleanup.length, 1);
+    cleanup[0]();
 });
 
 test('deduplicates in-flight requests, persists hits and misses, spaces requests, and retries errors', async t => {

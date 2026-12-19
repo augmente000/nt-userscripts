@@ -19,8 +19,7 @@
     "grant": [
         "GM_xmlhttpRequest",
         "GM_getValue",
-        "GM_setValue",
-        "GM_download"
+        "GM_setValue"
     ],
     "runAt": "document-idle"
 }
