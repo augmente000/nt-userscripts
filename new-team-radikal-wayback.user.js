@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         New-Team Radikal Wayback
 // @description  Finds archived Radikal images on topic pages with cached lookups and image download controls.
-// @version      2026.12.19.8
+// @version      2026.12.23.1
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/610605
 // @downloadURL  https://update.greasyfork.org/scripts/610605/New-Team%20Radikal%20Wayback.user.js
@@ -396,6 +396,9 @@
         const downloading = record.state === 'downloading';
         for (const image of record.images) {
           if (imageUrls.get(image) !== url) continue;
+
+          // Expose the raw capture URL to the forum's Radikal replacement dialog.
+          if (record.snapshot) image.dataset['radikalWaybackUrl'] = record.snapshot.downloadUrl;else delete image.dataset['radikalWaybackUrl'];
           let control = controls.get(image);
           if (!control) {
             const badge = document.createElement('button');
@@ -553,6 +556,7 @@
           const previous = imageUrls.get(image);
           if (url === previous || !url && !previous) continue;
           if (previous) records.get(previous)?.images.delete(image);
+          delete image.dataset['radikalWaybackUrl'];
           if (!url) {
             imageUrls.delete(image);
             image.classList.remove('nt-wb-image');
