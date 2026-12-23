@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         New-Team Radikal Wayback
-// @description  Finds archived Radikal images on topic pages with cached lookups and image download controls.
-// @version      2026.12.23.1
+// @description  Finds archived Radikal and Photobucket images on topic pages with cached lookups and image download controls.
+// @version      2026.12.23.2
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/610605
 // @downloadURL  https://update.greasyfork.org/scripts/610605/New-Team%20Radikal%20Wayback.user.js
@@ -23,12 +23,12 @@
 
     const PREFIX = 'radikal-wayback:v1:';
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-    function radikalUrl(value, base) {
+    function recoverableImageUrl(value, base) {
       if (!value) return null;
       try {
         const url = new URL(value, base);
         if (!['http:', 'https:'].includes(url.protocol)) return null;
-        if (!/(^|\.)radikal\.(ru|cc)$/i.test(url.hostname)) return null;
+        if (!/(^|\.)(?:radikal\.(?:ru|cc)|photobucket\.com)$/i.test(url.hostname)) return null;
         if (!/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(url.pathname)) return null;
         url.hash = '';
         return url.href;
@@ -266,7 +266,7 @@
       document.head.append(style);
       const panel = document.createElement('section');
       panel.className = 'nt-wb-panel';
-      panel.setAttribute('aria-label', 'Radikal images');
+      panel.setAttribute('aria-label', 'Archived images');
       panel.hidden = true;
       const header = document.createElement('button');
       header.type = 'button';
@@ -315,7 +315,7 @@
         record.state = 'downloading';
         delete record.error;
         render(original);
-        const name = new URL(original).pathname.split('/').pop() || 'radikal-image';
+        const name = new URL(original).pathname.split('/').pop() || 'archived-image';
         void downloadArchivedImage(snapshot, name).then(() => {
           record.state = 'found';
         }).catch(error => {
@@ -350,7 +350,7 @@
         const details = document.createElement('div');
         const filename = document.createElement('div');
         filename.className = 'nt-wb-name';
-        filename.textContent = new URL(original).pathname.split('/').pop() || 'radikal-image';
+        filename.textContent = new URL(original).pathname.split('/').pop() || 'archived-image';
         filename.title = original;
         const status = document.createElement('div');
         status.className = 'nt-wb-status';
@@ -397,7 +397,7 @@
         for (const image of record.images) {
           if (imageUrls.get(image) !== url) continue;
 
-          // Expose the raw capture URL to the forum's Radikal replacement dialog.
+          // Expose the raw capture URL to the forum's image replacement dialog.
           if (record.snapshot) image.dataset['radikalWaybackUrl'] = record.snapshot.downloadUrl;else delete image.dataset['radikalWaybackUrl'];
           let control = controls.get(image);
           if (!control) {
@@ -411,7 +411,7 @@
             urlField.type = 'text';
             urlField.className = 'nt-wb-url';
             urlField.readOnly = true;
-            urlField.setAttribute('aria-label', 'Original Radikal image URL');
+            urlField.setAttribute('aria-label', 'Original image URL');
             urlField.addEventListener('focus', () => urlField.select());
             urlField.addEventListener('click', event => {
               event.preventDefault();
@@ -552,7 +552,7 @@
       const resize = new ResizeObserver(schedulePosition);
       function scan() {
         for (const image of document.querySelectorAll('img:not(.nt-wb-thumbnail)')) {
-          const url = radikalUrl(image.getAttribute('src'), location.href);
+          const url = recoverableImageUrl(image.getAttribute('src'), location.href);
           const previous = imageUrls.get(image);
           if (url === previous || !url && !previous) continue;
           if (previous) records.get(previous)?.images.delete(image);
@@ -589,7 +589,7 @@
           if (!record.row.element.hidden) count++;
         }
         panel.hidden = count === 0;
-        header.textContent = `Radikal images (${count})`;
+        header.textContent = `Archived images (${count})`;
         schedulePosition();
       }
       let scanning = false;
