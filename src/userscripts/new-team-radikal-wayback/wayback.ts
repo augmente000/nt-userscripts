@@ -7,12 +7,12 @@ export type LookupState = 'queued' | 'checking';
 const PREFIX = 'radikal-wayback:v1:';
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-export function radikalUrl(value: string | null, base: string): string | null {
+export function recoverableImageUrl(value: string | null, base: string): string | null {
     if (!value) return null;
     try {
         const url = new URL(value, base);
         if (!['http:', 'https:'].includes(url.protocol)) return null;
-        if (!/(^|\.)radikal\.(ru|cc)$/i.test(url.hostname)) return null;
+        if (!/(^|\.)(?:radikal\.(?:ru|cc)|photobucket\.com)$/i.test(url.hostname)) return null;
         if (!/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(url.pathname)) return null;
         url.hash = '';
         return url.href;

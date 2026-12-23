@@ -1,6 +1,6 @@
 {
     "name": "New-Team Radikal Wayback",
-    "description": "Finds archived Radikal images on topic pages with cached lookups and image download controls.",
+    "description": "Finds archived Radikal and Photobucket images on topic pages with cached lookups and image download controls.",
     "version": "2026.12.23.1",
     "author": "987982598734",
     "namespace": "https://update.greasyfork.org/scripts/610605",
@@ -12,14 +12,7 @@
         "*://new-team.org/post-*",
         "*://www.new-team.org/post-*"
     ],
-    "connect": [
-        "archive.org",
-        "web.archive.org"
-    ],
-    "grant": [
-        "GM_xmlhttpRequest",
-        "GM_getValue",
-        "GM_setValue"
-    ],
+    "connect": ["archive.org", "web.archive.org"],
+    "grant": ["GM_xmlhttpRequest", "GM_getValue", "GM_setValue"],
     "runAt": "document-idle"
 }

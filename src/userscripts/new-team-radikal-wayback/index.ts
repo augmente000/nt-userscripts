@@ -1,4 +1,4 @@
-import { downloadArchivedImage, radikalUrl, WaybackQueue, type LookupState, type Snapshot } from './wayback.ts';
+import { downloadArchivedImage, recoverableImageUrl, WaybackQueue, type LookupState, type Snapshot } from './wayback.ts';
 
 if (window.top === window.self) start();
 
@@ -108,7 +108,7 @@ function start(): void {
     document.head.append(style);
     const panel = document.createElement('section');
     panel.className = 'nt-wb-panel';
-    panel.setAttribute('aria-label', 'Radikal images');
+    panel.setAttribute('aria-label', 'Archived images');
     panel.hidden = true;
     const header = document.createElement('button');
     header.type = 'button';
@@ -166,7 +166,7 @@ function start(): void {
         record.state = 'downloading';
         delete record.error;
         render(original);
-        const name = new URL(original).pathname.split('/').pop() || 'radikal-image';
+        const name = new URL(original).pathname.split('/').pop() || 'archived-image';
         void downloadArchivedImage(snapshot, name)
             .then(() => {
                 record.state = 'found';
@@ -205,7 +205,7 @@ function start(): void {
         const details = document.createElement('div');
         const filename = document.createElement('div');
         filename.className = 'nt-wb-name';
-        filename.textContent = new URL(original).pathname.split('/').pop() || 'radikal-image';
+        filename.textContent = new URL(original).pathname.split('/').pop() || 'archived-image';
         filename.title = original;
         const status = document.createElement('div');
         status.className = 'nt-wb-status';
@@ -245,7 +245,7 @@ function start(): void {
         for (const image of record.images) {
             if (imageUrls.get(image) !== url) continue;
 
-            // Expose the raw capture URL to the forum's Radikal replacement dialog.
+            // Expose the raw capture URL to the forum's image replacement dialog.
             if (record.snapshot) image.dataset['radikalWaybackUrl'] = record.snapshot.downloadUrl;
             else delete image.dataset['radikalWaybackUrl'];
 
@@ -261,7 +261,7 @@ function start(): void {
                 urlField.type = 'text';
                 urlField.className = 'nt-wb-url';
                 urlField.readOnly = true;
-                urlField.setAttribute('aria-label', 'Original Radikal image URL');
+                urlField.setAttribute('aria-label', 'Original image URL');
                 urlField.addEventListener('focus', () => urlField.select());
                 urlField.addEventListener('click', event => {
                     event.preventDefault();
@@ -391,7 +391,7 @@ function start(): void {
 
     function scan(): void {
         for (const image of document.querySelectorAll<HTMLImageElement>('img:not(.nt-wb-thumbnail)')) {
-            const url = radikalUrl(image.getAttribute('src'), location.href);
+            const url = recoverableImageUrl(image.getAttribute('src'), location.href);
             const previous = imageUrls.get(image);
             if (url === previous || (!url && !previous)) continue;
             if (previous) records.get(previous)?.images.delete(image);
@@ -424,7 +424,7 @@ function start(): void {
             if (!record.row.element.hidden) count++;
         }
         panel.hidden = count === 0;
-        header.textContent = `Radikal images (${count})`;
+        header.textContent = `Archived images (${count})`;
         schedulePosition();
     }
     let scanning = false;

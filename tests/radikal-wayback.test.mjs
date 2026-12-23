@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
     downloadArchivedImage,
     parseSnapshot,
-    radikalUrl,
+    recoverableImageUrl,
     WaybackQueue,
 } from '../src/userscripts/new-team-radikal-wayback/wayback.ts';
 
@@ -19,11 +19,13 @@ const capture = JSON.stringify({
     },
 });
 
-test('accepts Radikal image URLs and rejects unrelated domains and viewer pages', () => {
-    assert.equal(radikalUrl(`${original}#fragment`, 'https://new-team.org'), original);
-    assert.equal(radikalUrl('//a.radikal.cc/image.jpg', 'https://new-team.org'), 'https://a.radikal.cc/image.jpg');
-    for (const value of ['https://radikal.ru.evil.org/a.jpg', 'https://radikal.ru/view.aspx', 'javascript:a.png']) {
-        assert.equal(radikalUrl(value, 'https://new-team.org'), null);
+test('accepts Radikal and Photobucket image URLs and rejects unrelated domains and viewer pages', () => {
+    assert.equal(recoverableImageUrl(`${original}#fragment`, 'https://new-team.org'), original);
+    assert.equal(recoverableImageUrl('//a.radikal.cc/image.jpg', 'https://new-team.org'), 'https://a.radikal.cc/image.jpg');
+    const photobucket = 'https://i214.photobucket.com/albums/cc16/hexonut/covers/clockdva/theact.jpg';
+    assert.equal(recoverableImageUrl(photobucket, 'https://new-team.org'), photobucket);
+    for (const value of ['https://photobucket.com.evil.org/a.jpg', 'https://radikal.ru.evil.org/a.jpg', 'https://radikal.ru/view.aspx', 'javascript:a.png']) {
+        assert.equal(recoverableImageUrl(value, 'https://new-team.org'), null);
     }
 });
 
