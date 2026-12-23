@@ -244,6 +244,11 @@ function start(): void {
         const downloading = record.state === 'downloading';
         for (const image of record.images) {
             if (imageUrls.get(image) !== url) continue;
+
+            // Expose the raw capture URL to the forum's Radikal replacement dialog.
+            if (record.snapshot) image.dataset['radikalWaybackUrl'] = record.snapshot.downloadUrl;
+            else delete image.dataset['radikalWaybackUrl'];
+
             let control = controls.get(image);
             if (!control) {
                 const badge = document.createElement('button');
@@ -390,6 +395,7 @@ function start(): void {
             const previous = imageUrls.get(image);
             if (url === previous || (!url && !previous)) continue;
             if (previous) records.get(previous)?.images.delete(image);
+            delete image.dataset['radikalWaybackUrl'];
             if (!url) {
                 imageUrls.delete(image);
                 image.classList.remove('nt-wb-image');
