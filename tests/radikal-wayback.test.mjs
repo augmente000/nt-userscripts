@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import {
     downloadArchivedImage,
+    isBrokenPhotobucketImage,
     parseSnapshot,
     recoverableImageUrl,
     WaybackQueue,
@@ -17,6 +18,40 @@ const capture = JSON.stringify({
             url: `http://web.archive.org/web/20170102030405/${original}`,
         },
     },
+});
+
+test('only confirms Photobucket URLs with missing responses or the known placeholder', async t => {
+    const url = new URL('http://i214.photobucket.com/image.jpg');
+    let response = { status: 200, response: new ArrayBuffer(300) };
+    t.mock.method(crypto.subtle, 'digest', async () => {
+        const digest = Buffer.from('9290e2e3f46994b9d80ba9da92b667842899cebe941ebba52de140cd3a699339', 'hex');
+        return Uint8Array.from(digest).buffer;
+    });
+    globalThis.GM_xmlhttpRequest = options => {
+        assert.equal(options.url, 'https://i214.photobucket.com/image.jpg');
+        assert.equal(options.anonymous, true);
+        if (response) options.onload(response);
+        else options.ontimeout();
+    };
+
+    assert.equal(await isBrokenPhotobucketImage(url), false);
+    for (const status of [404, 410]) {
+        response = { status };
+        assert.equal(await isBrokenPhotobucketImage(url), true);
+    }
+
+    for (const status of [403, 200]) {
+        response = { status, response: new ArrayBuffer(94178) };
+        assert.equal(await isBrokenPhotobucketImage(url), true);
+    }
+
+    for (const status of [403, 429, 503]) {
+        response = { status };
+        assert.equal(await isBrokenPhotobucketImage(url), false);
+    }
+
+    response = null;
+    assert.equal(await isBrokenPhotobucketImage(url), false);
 });
 
 test('accepts Radikal and Photobucket image URLs and rejects unrelated domains and viewer pages', () => {

@@ -21,6 +21,38 @@ export function recoverableImageUrl(value: string | null, base: string): string 
     }
 }
 
+/** An unavailable or ambiguous probe is skipped unless it confirms a missing image. */
+export async function isBrokenPhotobucketImage(url: URL): Promise<boolean> {
+    const requestUrl = url.href.replace(/^http:/, 'https:');
+    try {
+        const response = await new Promise<GmRequestResponse>((resolve, reject) => {
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url: requestUrl,
+                responseType: 'arraybuffer',
+                anonymous: true,
+                timeout: 15000,
+                onload: resolve,
+                onerror: reject,
+                ontimeout: reject,
+                onabort: reject,
+            });
+        });
+
+        if (response.status === 404 || response.status === 410) return true;
+
+        // The known “still moving in” PNG is served even when the response can be rendered as an image.
+        const body = response.response;
+        if (!(body instanceof ArrayBuffer) || body.byteLength !== 94178) return false;
+
+        const digest = await crypto.subtle.digest('SHA-256', body);
+        const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+        return fingerprint === '9290e2e3f46994b9d80ba9da92b667842899cebe941ebba52de140cd3a699339';
+    } catch {
+        return false;
+    }
+}
+
 export function parseSnapshot(text: string): Snapshot | null {
     const data = JSON.parse(text);
     const snapshots = data?.archived_snapshots;

@@ -18,6 +18,7 @@ interface GmRequestResponse {
 }
 
 interface GmRequestDetails {
+    anonymous?: boolean;
     cookie?: string;
     data?: string | undefined;
     headers?: Record<string, string> | undefined;

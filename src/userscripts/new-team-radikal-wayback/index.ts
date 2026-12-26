@@ -1,4 +1,11 @@
-import { downloadArchivedImage, recoverableImageUrl, WaybackQueue, type LookupState, type Snapshot } from './wayback.ts';
+import {
+    downloadArchivedImage,
+    isBrokenPhotobucketImage,
+    recoverableImageUrl,
+    WaybackQueue,
+    type LookupState,
+    type Snapshot,
+} from './wayback.ts';
 
 if (window.top === window.self) start();
 
@@ -25,6 +32,8 @@ interface ImageRecord {
 function start(): void {
     const queue = new WaybackQueue();
     const records = new Map<string, ImageRecord>();
+    const photobucketChecks = new Map<string, boolean>();
+    let photobucketQueue = Promise.resolve();
     const controls = new Map<
         HTMLImageElement,
         { badge: HTMLButtonElement; wrapper: HTMLSpanElement; urlField: HTMLInputElement }
@@ -389,9 +398,28 @@ function start(): void {
     }
     const resize = new ResizeObserver(schedulePosition);
 
+    function shouldCheckWayback(url: string): boolean {
+        const source = new URL(url);
+        if (!/(^|\.)photobucket\.com$/i.test(source.hostname)) return true;
+
+        if (!photobucketChecks.has(url)) {
+            photobucketChecks.set(url, false);
+            photobucketQueue = photobucketQueue.then(async () => {
+                const broken = await isBrokenPhotobucketImage(source);
+                if (!broken) return;
+
+                photobucketChecks.set(url, true);
+                scheduleScan();
+            });
+        }
+
+        return photobucketChecks.get(url) === true;
+    }
+
     function scan(): void {
         for (const image of document.querySelectorAll<HTMLImageElement>('img:not(.nt-wb-thumbnail)')) {
-            const url = recoverableImageUrl(image.getAttribute('src'), location.href);
+            const source = recoverableImageUrl(image.getAttribute('src'), location.href);
+            const url = source && shouldCheckWayback(source) ? source : null;
             const previous = imageUrls.get(image);
             if (url === previous || (!url && !previous)) continue;
             if (previous) records.get(previous)?.images.delete(image);
@@ -427,15 +455,22 @@ function start(): void {
         header.textContent = `Archived images (${count})`;
         schedulePosition();
     }
+
     let scanning = false;
-    new MutationObserver(mutations => {
-        if (mutations.every(m => (m.target as Element).closest?.('.nt-wb-badge, .nt-wb-panel, .nt-wb-url'))) return;
+    function scheduleScan(): void {
         if (scanning) return;
+
         scanning = true;
         requestAnimationFrame(() => {
             scanning = false;
             scan();
         });
+    }
+
+    new MutationObserver(mutations => {
+        if (mutations.every(m => (m.target as Element).closest?.('.nt-wb-badge, .nt-wb-panel, .nt-wb-url'))) return;
+
+        scheduleScan();
     }).observe(document.body, {
         childList: true,
         subtree: true,
