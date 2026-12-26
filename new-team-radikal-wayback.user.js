@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         New-Team Radikal Wayback
-// @description  Finds archived Radikal and Photobucket images on topic pages with cached lookups and image download controls.
-// @version      2026.12.23.2
+// @description  Finds archived Radikal and broken Photobucket images on topic pages with cached lookups and image download controls.
+// @version      2026.12.26.1
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/610605
 // @downloadURL  https://update.greasyfork.org/scripts/610605/New-Team%20Radikal%20Wayback.user.js
@@ -12,6 +12,7 @@
 // @match        *://www.new-team.org/post-*
 // @connect      archive.org
 // @connect      web.archive.org
+// @connect      photobucket.com
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -34,6 +35,36 @@
         return url.href;
       } catch {
         return null;
+      }
+    }
+
+    /** An unavailable or ambiguous probe is skipped unless it confirms a missing image. */
+    async function isBrokenPhotobucketImage(url) {
+      const requestUrl = url.href.replace(/^http:/, 'https:');
+      try {
+        const response = await new Promise((resolve, reject) => {
+          GM_xmlhttpRequest({
+            method: 'GET',
+            url: requestUrl,
+            responseType: 'arraybuffer',
+            anonymous: true,
+            timeout: 15000,
+            onload: resolve,
+            onerror: reject,
+            ontimeout: reject,
+            onabort: reject
+          });
+        });
+        if (response.status === 404 || response.status === 410) return true;
+
+        // The known “still moving in” PNG is served even when the response can be rendered as an image.
+        const body = response.response;
+        if (!(body instanceof ArrayBuffer) || body.byteLength !== 94178) return false;
+        const digest = await crypto.subtle.digest('SHA-256', body);
+        const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+        return fingerprint === '9290e2e3f46994b9d80ba9da92b667842899cebe941ebba52de140cd3a699339';
+      } catch {
+        return false;
       }
     }
     function parseSnapshot(text) {
@@ -186,6 +217,8 @@
     function start() {
       const queue = new WaybackQueue();
       const records = new Map();
+      const photobucketChecks = new Map();
+      let photobucketQueue = Promise.resolve();
       const controls = new Map();
       const imageUrls = new WeakMap();
       const style = document.createElement('style');
@@ -550,9 +583,24 @@
         });
       }
       const resize = new ResizeObserver(schedulePosition);
+      function shouldCheckWayback(url) {
+        const source = new URL(url);
+        if (!/(^|\.)photobucket\.com$/i.test(source.hostname)) return true;
+        if (!photobucketChecks.has(url)) {
+          photobucketChecks.set(url, false);
+          photobucketQueue = photobucketQueue.then(async () => {
+            const broken = await isBrokenPhotobucketImage(source);
+            if (!broken) return;
+            photobucketChecks.set(url, true);
+            scheduleScan();
+          });
+        }
+        return photobucketChecks.get(url) === true;
+      }
       function scan() {
         for (const image of document.querySelectorAll('img:not(.nt-wb-thumbnail)')) {
-          const url = recoverableImageUrl(image.getAttribute('src'), location.href);
+          const source = recoverableImageUrl(image.getAttribute('src'), location.href);
+          const url = source && shouldCheckWayback(source) ? source : null;
           const previous = imageUrls.get(image);
           if (url === previous || !url && !previous) continue;
           if (previous) records.get(previous)?.images.delete(image);
@@ -593,14 +641,17 @@
         schedulePosition();
       }
       let scanning = false;
-      new MutationObserver(mutations => {
-        if (mutations.every(m => m.target.closest?.('.nt-wb-badge, .nt-wb-panel, .nt-wb-url'))) return;
+      function scheduleScan() {
         if (scanning) return;
         scanning = true;
         requestAnimationFrame(() => {
           scanning = false;
           scan();
         });
+      }
+      new MutationObserver(mutations => {
+        if (mutations.every(m => m.target.closest?.('.nt-wb-badge, .nt-wb-panel, .nt-wb-url'))) return;
+        scheduleScan();
       }).observe(document.body, {
         childList: true,
         subtree: true,
