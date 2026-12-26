@@ -44,6 +44,8 @@ function start(): void {
         img.nt-wb-image { min-width:24px; min-height:24px; }
         .nt-wb-image-wrap { display:inline-flex; flex-direction:column; max-width:100%; vertical-align:top; }
         .nt-wb-image-wrap :is(a, var.postImg, img.nt-wb-image) { float:none !important; }
+        .nt-wb-image-wrap:has(var.postImgAligned.img-right) { float:right !important; clear:right; }
+        .nt-wb-image-wrap:has(var.postImgAligned.img-left) { float:left !important; clear:left; }
         .nt-wb-image-wrap input.nt-wb-url { display:block; box-sizing:border-box; width:0; min-width:100%;
             margin:4px 0 6px; padding:4px 8px; appearance:none; border:1px solid #ced4da;
             border-radius:4px; background:#f8f9fa; color:#212529; font:12px/1.5 monospace;
