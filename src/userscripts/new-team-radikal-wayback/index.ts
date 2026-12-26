@@ -34,25 +34,11 @@ function start(): void {
     const records = new Map<string, ImageRecord>();
     const photobucketChecks = new Map<string, boolean>();
     let photobucketQueue = Promise.resolve();
-    const controls = new Map<
-        HTMLImageElement,
-        { badge: HTMLButtonElement; wrapper: HTMLSpanElement; urlField: HTMLInputElement }
-    >();
+    const badges = new Map<HTMLImageElement, HTMLButtonElement>();
     const imageUrls = new WeakMap<HTMLImageElement, string>();
     const style = document.createElement('style');
     style.textContent = `
         img.nt-wb-image { min-width:24px; min-height:24px; }
-        .nt-wb-image-wrap { display:inline-flex; flex-direction:column; max-width:100%; vertical-align:top; }
-        .nt-wb-image-wrap :is(a, var.postImg, img.nt-wb-image) { float:none !important; }
-        .nt-wb-image-wrap:has(var.postImgAligned.img-right) { float:right !important; clear:right; }
-        .nt-wb-image-wrap:has(var.postImgAligned.img-left) { float:left !important; clear:left; }
-        .nt-wb-image-wrap input.nt-wb-url { display:block; box-sizing:border-box; width:0; min-width:100%;
-            margin:4px 0 6px; padding:4px 8px; appearance:none; border:1px solid #ced4da;
-            border-radius:4px; background:#f8f9fa; color:#212529; font:12px/1.5 monospace;
-            text-align:left; box-shadow:inset 0 1px 2px #0001; cursor:text; }
-        .nt-wb-image-wrap input.nt-wb-url:focus { outline:0; border-color:#86b7fe;
-            box-shadow:0 0 0 3px #0d6efd40; }
-        input.nt-wb-url[hidden] { display:none !important; }
         button.nt-wb-badge { position:absolute; z-index:10000; box-sizing:border-box;
             width:22px; height:22px; padding:0; margin:0; appearance:none;
             border:2px solid white; border-radius:50%; background:#6d28d9; color:white;
@@ -136,33 +122,6 @@ function start(): void {
     };
     panel.append(header, list);
     document.body.append(panel);
-
-    function attachUrlField(image: HTMLImageElement, wrapper: HTMLSpanElement, urlField: HTMLInputElement): void {
-        const link = image.closest('a');
-        const postImage = image.closest('var.postImg');
-        const container =
-            link?.querySelectorAll('img').length === 1
-                ? link
-                : postImage?.querySelectorAll('img').length === 1
-                  ? postImage
-                  : image;
-        if (container.parentElement === wrapper) {
-            if (urlField.parentElement !== wrapper) wrapper.append(urlField);
-            return;
-        }
-
-        // Transfer any float on the linked image or its inner markup to the combined image and URL box.
-        let floating = 'none';
-        for (let element: Element | null = image; element; element = element.parentElement) {
-            const value = getComputedStyle(element).cssFloat;
-            if (value !== 'none') floating = value;
-            if (element === container) break;
-        }
-        wrapper.replaceWith(...wrapper.childNodes);
-        wrapper.style.cssFloat = floating;
-        container.before(wrapper);
-        wrapper.append(container, urlField);
-    }
 
     function activate(url: string): void {
         const record = records.get(url)!;
@@ -260,36 +219,17 @@ function start(): void {
             if (record.snapshot) image.dataset['radikalWaybackUrl'] = record.snapshot.downloadUrl;
             else delete image.dataset['radikalWaybackUrl'];
 
-            let control = controls.get(image);
-            if (!control) {
-                const badge = document.createElement('button');
+            let badge = badges.get(image);
+            if (!badge) {
+                badge = document.createElement('button');
                 badge.type = 'button';
                 badge.className = 'nt-wb-badge';
+                badge.style.display = 'none';
+                badges.set(image, badge);
                 document.body.append(badge);
-                const wrapper = document.createElement('span');
-                wrapper.className = 'nt-wb-image-wrap';
-                const urlField = document.createElement('input');
-                urlField.type = 'text';
-                urlField.className = 'nt-wb-url';
-                urlField.readOnly = true;
-                urlField.setAttribute('aria-label', 'Original image URL');
-                urlField.addEventListener('focus', () => urlField.select());
-                urlField.addEventListener('click', event => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    urlField.focus();
-                    urlField.select();
-                });
-                attachUrlField(image, wrapper, urlField);
-                control = { badge, wrapper, urlField };
-                controls.set(image, control);
                 resize.observe(image);
             }
-            const { badge, urlField } = control;
-            if (urlField.value !== url) {
-                urlField.value = url;
-                urlField.title = url;
-            }
+
             badge.dataset['state'] = record.state;
             badge.textContent = {
                 queued: '⌛',
@@ -378,20 +318,16 @@ function start(): void {
         positioning = true;
         requestAnimationFrame(() => {
             positioning = false;
-            for (const [image, { badge, wrapper, urlField }] of controls) {
+            for (const [image, badge] of badges) {
                 if (!image.isConnected || !imageUrls.has(image)) {
                     badge.remove();
-                    urlField.remove();
-                    wrapper.replaceWith(...wrapper.childNodes);
-                    controls.delete(image);
+                    badges.delete(image);
                     resize.unobserve(image);
                     continue;
                 }
-                attachUrlField(image, wrapper, urlField);
+
                 const rect = image.getBoundingClientRect();
-                const imageVisible = image.checkVisibility();
-                const visible = imageVisible && rect.width >= 22 && rect.height >= 22;
-                urlField.hidden = !imageVisible;
+                const visible = image.checkVisibility() && rect.width >= 22 && rect.height >= 22;
                 badge.style.display = visible ? 'grid' : 'none';
                 badge.style.left = `${rect.right + window.scrollX - 22}px`;
                 badge.style.top = `${rect.top + window.scrollY}px`;
@@ -421,16 +357,19 @@ function start(): void {
     function scan(): void {
         for (const image of document.querySelectorAll<HTMLImageElement>('img:not(.nt-wb-thumbnail)')) {
             const source = recoverableImageUrl(image.getAttribute('src'), location.href);
-            const url = source && shouldCheckWayback(source) ? source : null;
+            const url = source && shouldCheckWayback(source) ? source : undefined;
             const previous = imageUrls.get(image);
-            if (url === previous || (!url && !previous)) continue;
+            if (url === previous) continue;
+
             if (previous) records.get(previous)?.images.delete(image);
             delete image.dataset['radikalWaybackUrl'];
+
             if (!url) {
                 imageUrls.delete(image);
                 image.classList.remove('nt-wb-image');
                 continue;
             }
+
             imageUrls.set(image, url);
             image.classList.add('nt-wb-image');
             const existing = records.get(url);
@@ -470,7 +409,7 @@ function start(): void {
     }
 
     new MutationObserver(mutations => {
-        if (mutations.every(m => (m.target as Element).closest?.('.nt-wb-badge, .nt-wb-panel, .nt-wb-url'))) return;
+        if (mutations.every(m => (m.target as Element).closest?.('.nt-wb-badge, .nt-wb-panel'))) return;
 
         scheduleScan();
     }).observe(document.body, {
