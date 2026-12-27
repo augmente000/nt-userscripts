@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         New-Team Radikal Wayback
 // @description  Finds archived Radikal and broken Photobucket images on topic pages with cached lookups and image download controls.
-// @version      2026.12.26.3
+// @version      2026.12.27.1
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/610605
 // @downloadURL  https://update.greasyfork.org/scripts/610605/New-Team%20Radikal%20Wayback.user.js
@@ -402,6 +402,8 @@
 
           // Expose the raw capture URL to the forum's image replacement dialog.
           if (record.snapshot) image.dataset['radikalWaybackUrl'] = record.snapshot.downloadUrl;else delete image.dataset['radikalWaybackUrl'];
+          const pending = record.state === 'queued' || record.state === 'checking';
+          image.toggleAttribute('data-radikal-wayback-pending', pending);
           let badge = badges.get(image);
           if (!badge) {
             badge = document.createElement('button');
@@ -521,11 +523,10 @@
         const source = new URL(url);
         if (!/(^|\.)photobucket\.com$/i.test(source.hostname)) return true;
         if (!photobucketChecks.has(url)) {
-          photobucketChecks.set(url, false);
+          photobucketChecks.set(url, null);
           photobucketQueue = photobucketQueue.then(async () => {
             const broken = await isBrokenPhotobucketImage(source);
-            if (!broken) return;
-            photobucketChecks.set(url, true);
+            photobucketChecks.set(url, broken);
             scheduleScan();
           });
         }
@@ -535,6 +536,10 @@
         for (const image of document.querySelectorAll('img:not(.nt-wb-thumbnail)')) {
           const source = recoverableImageUrl(image.getAttribute('src'), location.href);
           const url = source && shouldCheckWayback(source) ? source : undefined;
+          if (!url) {
+            const pending = source !== null && photobucketChecks.get(source) === null;
+            image.toggleAttribute('data-radikal-wayback-pending', pending);
+          }
           const previous = imageUrls.get(image);
           if (url === previous) continue;
           if (previous) records.get(previous)?.images.delete(image);
