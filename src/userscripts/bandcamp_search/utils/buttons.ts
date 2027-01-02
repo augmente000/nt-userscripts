@@ -6,16 +6,21 @@ interface ButtonColors {
     hoverColor: string;
     borderColor?: string;
     boxShadow?: string;
+    textColor?: string;
 }
 
 const OPEN_BUTTON_COLORS: ButtonColors = {
-    color: '#237a45',
-    hoverColor: '#1b6338',
-    borderColor: '#154e2b',
-    boxShadow: '0 2px 6px rgba(35, 122, 69, 0.35)',
+    color: '#a4ce63',
+    hoverColor: '#92bf50',
+    borderColor: '#527828',
+    boxShadow: '0 2px 6px rgba(100, 146, 40, 0.35)',
+    textColor: '#23340f',
 };
 
-function applyButtonStyle(element: HTMLElement, { color, hoverColor, borderColor, boxShadow }: ButtonColors): void {
+function applyButtonStyle(
+    element: HTMLElement,
+    { color, hoverColor, borderColor, boxShadow, textColor }: ButtonColors,
+): void {
     Object.assign(element.style, {
         display: 'inline-block',
         marginRight: '6px',
@@ -24,7 +29,7 @@ function applyButtonStyle(element: HTMLElement, { color, hoverColor, borderColor
         borderRadius: '3px',
         background: color,
         boxShadow: boxShadow ?? '',
-        color: '#fff',
+        color: textColor ?? '#fff',
         fontSize: '11px',
         fontWeight: 'bold',
         textDecoration: 'none',
