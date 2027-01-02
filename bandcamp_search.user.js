@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Search Bandcamp releases on trackers
 // @description  Search trackers from Bandcamp release pages and open releases linked in the New Team CMS.
-// @version      2027.01.02.2
+// @version      2027.01.02.3
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/584978
 // @downloadURL  https://update.greasyfork.org/scripts/584978/Search%20Bandcamp%20releases%20on%20trackers.user.js
@@ -99,16 +99,18 @@
     }];
 
     const OPEN_BUTTON_COLORS = {
-      color: '#237a45',
-      hoverColor: '#1b6338',
-      borderColor: '#154e2b',
-      boxShadow: '0 2px 6px rgba(35, 122, 69, 0.35)'
+      color: '#a4ce63',
+      hoverColor: '#92bf50',
+      borderColor: '#527828',
+      boxShadow: '0 2px 6px rgba(100, 146, 40, 0.35)',
+      textColor: '#23340f'
     };
     function applyButtonStyle(element, {
       color,
       hoverColor,
       borderColor,
-      boxShadow
+      boxShadow,
+      textColor
     }) {
       Object.assign(element.style, {
         display: 'inline-block',
@@ -118,7 +120,7 @@
         borderRadius: '3px',
         background: color,
         boxShadow: boxShadow ?? '',
-        color: '#fff',
+        color: textColor ?? '#fff',
         fontSize: '11px',
         fontWeight: 'bold',
         textDecoration: 'none',
@@ -248,6 +250,40 @@
     }
 
     const API_URL = 'https://api.new-team.me/api/v1/bandcamp/release-links';
+    const CACHE_PREFIX = 'bandcamp-search:cms-links:v1:';
+    const LINKS_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+    const EMPTY_CACHE_TTL_MS = 5 * 60 * 1000;
+    function isLinkList(value) {
+      return Array.isArray(value) && value.every(link => typeof link === 'string');
+    }
+    function readCachedLinks(key, storageName) {
+      try {
+        const raw = window[storageName].getItem(key);
+        if (raw === null) {
+          return undefined;
+        }
+        const cached = JSON.parse(raw);
+        if (typeof cached === 'object' && cached !== null && 'expiresAt' in cached && typeof cached.expiresAt === 'number' && cached.expiresAt > Date.now() && 'links' in cached && isLinkList(cached.links)) {
+          return cached.links;
+        }
+      } catch {
+        // A storage error or invalid entry can fall back to a live lookup.
+      }
+      return undefined;
+    }
+    function cacheLinks(key, links) {
+      const ttl = links.length ? LINKS_CACHE_TTL_MS : EMPTY_CACHE_TTL_MS;
+      try {
+        const storage = links.length ? window.localStorage : window.sessionStorage;
+        storage.setItem(key, JSON.stringify({
+          links,
+          expiresAt: Date.now() + ttl
+        }));
+      } catch {
+        // The current page can use the result even when storage is unavailable.
+      }
+      return links;
+    }
     function requestReleaseLinks(externalUrl) {
       const url = new URL(API_URL);
       url.searchParams.set('externalUrl', externalUrl);
@@ -272,7 +308,7 @@
                 throw new Error('The CMS API returned an unexpected response.');
               }
               const links = payload.data;
-              if (links === null || Array.isArray(links) && links.every(link => typeof link === 'string')) {
+              if (links === null || isLinkList(links)) {
                 resolve(links);
               } else {
                 reject(new Error('The CMS API returned invalid release links.'));
@@ -296,17 +332,23 @@
       const page = new URL(window.location.href);
       const canonical = document.querySelector('link[rel="canonical"]')?.href;
       const canonicalUrl = canonical ? URL.parse(canonical) : null;
-      const urls = new Set([cleanReleaseUrl(page)]);
+      const pageUrl = cleanReleaseUrl(page);
+      const urls = new Set([pageUrl]);
       if (canonicalUrl && ['https:', 'http:'].includes(canonicalUrl.protocol) && /^\/(album|track)\/[^/]+/u.test(canonicalUrl.pathname) && canonicalUrl.pathname.split('/')[1] === page.pathname.split('/')[1]) {
         urls.add(cleanReleaseUrl(canonicalUrl));
+      }
+      const cacheKey = CACHE_PREFIX + pageUrl;
+      const cached = readCachedLinks(cacheKey, 'localStorage') ?? readCachedLinks(cacheKey, 'sessionStorage');
+      if (cached) {
+        return cached;
       }
       for (const url of urls) {
         const links = await requestReleaseLinks(url);
         if (links) {
-          return links;
+          return cacheLinks(cacheKey, links);
         }
       }
-      return [];
+      return cacheLinks(cacheKey, []);
     }
     function getTrackerReleaseLinks(externalLinks) {
       const links = new Map();
