@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Search Bandcamp releases on trackers
-// @description  Add a button on Bandcamp's album pages to search the album artist + album name on trackers
-// @version      2026.08.03.1
+// @description  Search trackers from Bandcamp release pages and open releases linked in the New Team CMS.
+// @version      2027.01.02.1
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/584978
 // @downloadURL  https://update.greasyfork.org/scripts/584978/Search%20Bandcamp%20releases%20on%20trackers.user.js
@@ -10,7 +10,9 @@
 // @match        https://*.bandcamp.com/track/*
 // @match        https://*/album/*
 // @match        https://*/track/*
+// @connect      api.new-team.me
 // @grant        unsafeWindow
+// @grant        GM_xmlhttpRequest
 // @run-at       document-end
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bandcamp.com
 // ==/UserScript==
@@ -18,30 +20,9 @@
 (function () {
     'use strict';
 
-    function getBandcampWindow() {
-      /* oxlint-disable-next-line no-global-assign */
-      if (typeof unsafeWindow === 'undefined') {
-        return window;
-      }
-      return unsafeWindow;
-    }
-    function getReleaseData() {
-      const pageWindow = getBandcampWindow();
-      const tralbum = pageWindow.TralbumData;
-      const mobile = pageWindow.TralbumJSONLD;
-      const artist = tralbum?.artist ?? mobile?.byArtist?.name ?? '';
-      const title = tralbum?.current?.title ?? mobile?.name ?? '';
-      if (!artist || !title) {
-        return null;
-      }
-      return {
-        artist: artist.trim(),
-        title: title.trim()
-      };
-    }
-
     const TRACKERS = [{
       id: 'rutracker',
+      releaseHosts: ['rutracker.org'],
       name: 'RuTracker',
       label: 'RTO',
       icon: 'https://rutracker.org/favicon.ico',
@@ -53,6 +34,7 @@
   }).toString()}`
     }, {
       id: 'red',
+      releaseHosts: ['redacted.sh', 'redacted.ch'],
       name: 'RED',
       label: 'RED',
       icon: 'https://redacted.sh/favicon.ico',
@@ -66,6 +48,7 @@
   }).toString()}`
     }, {
       id: 'orpheus',
+      releaseHosts: ['orpheus.network'],
       name: 'Orpheus',
       label: 'OPS',
       icon: 'https://orpheus.network/favicon.ico',
@@ -79,6 +62,7 @@
   }).toString()}`
     }, {
       id: 'newteam',
+      releaseHosts: ['new-team.org', 'new-team.me'],
       name: 'New-Team',
       label: 'NT',
       icon: 'https://new-team.org/favicon.ico',
@@ -140,7 +124,7 @@
         element.style.borderColor = tracker.color;
       });
     }
-    function setButtonContent(element, tracker) {
+    function setButtonContent(element, tracker, text = tracker.label) {
       if (tracker.icon) {
         const img = document.createElement('img');
         img.src = tracker.icon;
@@ -154,9 +138,20 @@
         element.appendChild(img);
       }
       const label = document.createElement('span');
-      label.textContent = tracker.label;
+      label.textContent = text;
       label.style.verticalAlign = 'middle';
       element.appendChild(label);
+    }
+    function buildLink(tracker, idSuffix, href, title, label) {
+      const link = document.createElement('a');
+      link.id = `${tracker.id}_${idSuffix}`;
+      link.href = href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.title = title;
+      applyButtonStyle(link, tracker);
+      setButtonContent(link, tracker, label);
+      return link;
     }
     function buildButton(tracker, query, idSuffix) {
       const titleText = `Search "${query}" on ${tracker.name} (opens in a new tab)`;
@@ -187,15 +182,17 @@
         form.appendChild(button);
         return form;
       }
-      const link = document.createElement('a');
-      link.id = `${tracker.id}_${idSuffix}`;
-      link.href = tracker.buildUrl(query, idSuffix);
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.title = titleText;
-      applyButtonStyle(link, tracker);
-      setButtonContent(link, tracker);
-      return link;
+      return buildLink(tracker, idSuffix, tracker.buildUrl(query, idSuffix), titleText);
+    }
+    function updateReleaseButtons(container, links) {
+      for (const tracker of TRACKERS) {
+        const href = links.get(tracker.id);
+        if (!href) {
+          continue;
+        }
+        const button = container.querySelector(`#${tracker.id}_release`);
+        button?.replaceWith(buildLink(tracker, 'release', href, `Open release on ${tracker.name} (opens in a new tab)`, `Open ${tracker.label}`));
+      }
     }
     function buildGroup(group, release) {
       const container = document.createElement('div');
@@ -235,17 +232,118 @@
       return groupsRow;
     }
 
+    const API_URL = 'https://api.new-team.me/api/v1/bandcamp/release-links';
+    function requestReleaseLinks(externalUrl) {
+      const url = new URL(API_URL);
+      url.searchParams.set('externalUrl', externalUrl);
+      return new Promise((resolve, reject) => {
+        GM_xmlhttpRequest({
+          method: 'GET',
+          url: url.href,
+          anonymous: true,
+          headers: {
+            Accept: 'application/json'
+          },
+          timeout: 15_000,
+          onload: response => {
+            if (response.status < 200 || response.status >= 300) {
+              reject(new Error(`CMS API request failed with HTTP ${response.status}.`));
+              return;
+            }
+            try {
+              const responseText = typeof response.responseText === 'string' ? response.responseText : '';
+              const payload = JSON.parse(responseText);
+              if (typeof payload !== 'object' || payload === null || !('data' in payload)) {
+                throw new Error('The CMS API returned an unexpected response.');
+              }
+              const links = payload.data;
+              if (links === null || Array.isArray(links) && links.every(link => typeof link === 'string')) {
+                resolve(links);
+              } else {
+                reject(new Error('The CMS API returned invalid release links.'));
+              }
+            } catch (error) {
+              reject(error);
+            }
+          },
+          onerror: () => reject(new Error('The CMS API request failed.')),
+          onabort: () => reject(new Error('The CMS API request was aborted.')),
+          ontimeout: () => reject(new Error('The CMS API request timed out.'))
+        });
+      });
+    }
+    function cleanReleaseUrl(url) {
+      url.search = '';
+      url.hash = '';
+      return url.href;
+    }
+    async function lookupBandcampRelease() {
+      const page = new URL(window.location.href);
+      const canonical = document.querySelector('link[rel="canonical"]')?.href;
+      const canonicalUrl = canonical ? URL.parse(canonical) : null;
+      const urls = new Set([cleanReleaseUrl(page)]);
+      if (canonicalUrl && ['https:', 'http:'].includes(canonicalUrl.protocol) && /^\/(album|track)\/[^/]+/u.test(canonicalUrl.pathname) && canonicalUrl.pathname.split('/')[1] === page.pathname.split('/')[1]) {
+        urls.add(cleanReleaseUrl(canonicalUrl));
+      }
+      for (const url of urls) {
+        const links = await requestReleaseLinks(url);
+        if (links) {
+          return links;
+        }
+      }
+      return [];
+    }
+    function getTrackerReleaseLinks(externalLinks) {
+      const links = new Map();
+      for (const link of externalLinks) {
+        const url = URL.parse(link);
+        if (!url || !['https:', 'http:'].includes(url.protocol)) {
+          continue;
+        }
+        const host = url.hostname.replace(/^www\./u, '');
+        const tracker = TRACKERS.find(({
+          releaseHosts
+        }) => releaseHosts?.includes(host));
+        if (tracker && !links.has(tracker.id)) {
+          links.set(tracker.id, url.href);
+        }
+      }
+      return links;
+    }
+
+    function getBandcampWindow() {
+      /* oxlint-disable-next-line no-global-assign */
+      if (typeof unsafeWindow === 'undefined') {
+        return window;
+      }
+      return unsafeWindow;
+    }
+    function getReleaseData() {
+      const pageWindow = getBandcampWindow();
+      const tralbum = pageWindow.TralbumData;
+      const mobile = pageWindow.TralbumJSONLD;
+      const artist = tralbum?.artist ?? mobile?.byArtist?.name ?? '';
+      const title = tralbum?.current?.title ?? mobile?.name ?? '';
+      if (!artist || !title) {
+        return null;
+      }
+      return {
+        artist: artist.trim(),
+        title: title.trim()
+      };
+    }
+
     const CONTAINER_ID = 'bc_tracker_search';
     function insertButton(release) {
       // don't insert on non-release pages
       const anchor = document.querySelector('div.trackView');
       if (!anchor) {
-        return;
+        return null;
       }
 
       // if the our UI already exists, return early
       if (document.getElementById(CONTAINER_ID)) {
-        return;
+        return null;
       }
 
       // Prepare our UI element
@@ -264,6 +362,7 @@
 
       // Insert it
       anchor.insertAdjacentElement('beforebegin', wrapper);
+      return wrapper;
     }
 
     function init() {
@@ -271,7 +370,11 @@
       if (!release) {
         return;
       }
-      insertButton(release);
+      const buttons = insertButton(release);
+      if (!buttons) {
+        return;
+      }
+      void lookupBandcampRelease().then(links => updateReleaseButtons(buttons, getTrackerReleaseLinks(links))).catch(error => console.warn('Bandcamp Search CMS lookup failed.', error));
     }
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', init);
