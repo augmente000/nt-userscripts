@@ -1,14 +1,29 @@
 import { GROUPS, TRACKERS } from './trackers.ts';
 import type { Release, SearchGroup, Tracker } from './types.ts';
 
-function applyButtonStyle(element: HTMLElement, tracker: Tracker): void {
+interface ButtonColors {
+    color: string;
+    hoverColor: string;
+    borderColor?: string;
+    boxShadow?: string;
+}
+
+const OPEN_BUTTON_COLORS: ButtonColors = {
+    color: '#237a45',
+    hoverColor: '#1b6338',
+    borderColor: '#154e2b',
+    boxShadow: '0 2px 6px rgba(35, 122, 69, 0.35)',
+};
+
+function applyButtonStyle(element: HTMLElement, { color, hoverColor, borderColor, boxShadow }: ButtonColors): void {
     Object.assign(element.style, {
         display: 'inline-block',
         marginRight: '6px',
         padding: '3px 8px',
-        border: `1px solid ${tracker.color}`,
+        border: `1px solid ${borderColor ?? color}`,
         borderRadius: '3px',
-        background: tracker.color,
+        background: color,
+        boxShadow: boxShadow ?? '',
         color: '#fff',
         fontSize: '11px',
         fontWeight: 'bold',
@@ -19,12 +34,12 @@ function applyButtonStyle(element: HTMLElement, tracker: Tracker): void {
         transition: 'background 0.15s ease, border-color 0.15s ease',
     });
     element.addEventListener('mouseenter', () => {
-        element.style.background = tracker.hoverColor;
-        element.style.borderColor = tracker.hoverColor;
+        element.style.background = hoverColor;
+        element.style.borderColor = borderColor ?? hoverColor;
     });
     element.addEventListener('mouseleave', () => {
-        element.style.background = tracker.color;
-        element.style.borderColor = tracker.color;
+        element.style.background = color;
+        element.style.borderColor = borderColor ?? color;
     });
 }
 
@@ -47,15 +62,24 @@ function setButtonContent(element: HTMLElement, tracker: Tracker, text = tracker
     element.appendChild(label);
 }
 
-function buildLink(tracker: Tracker, idSuffix: string, href: string, title: string, label?: string): HTMLAnchorElement {
+function buildLink(
+    tracker: Tracker,
+    idSuffix: string,
+    href: string,
+    title: string,
+    opensRelease = false,
+): HTMLAnchorElement {
     const link = document.createElement('a');
     link.id = `${tracker.id}_${idSuffix}`;
     link.href = href;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.title = title;
-    applyButtonStyle(link, tracker);
-    setButtonContent(link, tracker, label);
+    if (opensRelease) {
+        link.setAttribute('aria-label', `Open release on ${tracker.name}`);
+    }
+    applyButtonStyle(link, opensRelease ? OPEN_BUTTON_COLORS : tracker);
+    setButtonContent(link, tracker, opensRelease ? 'Open' : tracker.label);
     return link;
 }
 
@@ -104,13 +128,7 @@ export function updateReleaseButtons(container: HTMLElement, links: ReadonlyMap<
 
         const button = container.querySelector(`#${tracker.id}_release`);
         button?.replaceWith(
-            buildLink(
-                tracker,
-                'release',
-                href,
-                `Open release on ${tracker.name} (opens in a new tab)`,
-                `Open ${tracker.label}`,
-            ),
+            buildLink(tracker, 'release', href, `Open release on ${tracker.name} (opens in a new tab)`, true),
         );
     }
 }
