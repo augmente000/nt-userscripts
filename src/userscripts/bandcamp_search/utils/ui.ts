@@ -3,16 +3,16 @@ import type { Release } from './types.ts';
 
 const CONTAINER_ID = 'bc_tracker_search';
 
-export function insertButton(release: Release): void {
+export function insertButton(release: Release): HTMLDivElement | null {
     // don't insert on non-release pages
     const anchor: HTMLElement | null = document.querySelector('div.trackView');
     if (!anchor) {
-        return;
+        return null;
     }
 
     // if the our UI already exists, return early
     if (document.getElementById(CONTAINER_ID)) {
-        return;
+        return null;
     }
 
     // Prepare our UI element
@@ -32,4 +32,5 @@ export function insertButton(release: Release): void {
 
     // Insert it
     anchor.insertAdjacentElement('beforebegin', wrapper);
+    return wrapper;
 }

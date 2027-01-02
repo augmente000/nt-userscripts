@@ -3,6 +3,7 @@ import type { SearchGroup, Tracker } from './types.ts';
 export const TRACKERS: Tracker[] = [
     {
         id: 'rutracker',
+        releaseHosts: ['rutracker.org'],
         name: 'RuTracker',
         label: 'RTO',
         icon: 'https://rutracker.org/favicon.ico',
@@ -13,6 +14,7 @@ export const TRACKERS: Tracker[] = [
     },
     {
         id: 'red',
+        releaseHosts: ['redacted.sh', 'redacted.ch'],
         name: 'RED',
         label: 'RED',
         icon: 'https://redacted.sh/favicon.ico',
@@ -26,6 +28,7 @@ export const TRACKERS: Tracker[] = [
     },
     {
         id: 'orpheus',
+        releaseHosts: ['orpheus.network'],
         name: 'Orpheus',
         label: 'OPS',
         icon: 'https://orpheus.network/favicon.ico',
@@ -39,6 +42,7 @@ export const TRACKERS: Tracker[] = [
     },
     {
         id: 'newteam',
+        releaseHosts: ['new-team.org', 'new-team.me'],
         name: 'New-Team',
         label: 'NT',
         icon: 'https://new-team.org/favicon.ico',

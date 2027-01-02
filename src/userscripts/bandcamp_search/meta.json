@@ -1,6 +1,6 @@
 {
     "name": "Search Bandcamp releases on trackers",
-    "description": "Add a button on Bandcamp's album pages to search the album artist + album name on trackers",
+    "description": "Search trackers from Bandcamp release pages and open releases linked in the New Team CMS.",
     "version": "2026.08.03.1",
     "author": "987982598734",
     "namespace": "https://update.greasyfork.org/scripts/584978",
@@ -12,7 +12,8 @@
         "https://*/album/*",
         "https://*/track/*"
     ],
-    "grant": ["unsafeWindow"],
+    "connect": ["api.new-team.me"],
+    "grant": ["unsafeWindow", "GM_xmlhttpRequest"],
     "runAt": "document-end",
     "icon": "https://www.google.com/s2/favicons?sz=64&domain=bandcamp.com"
 }

@@ -10,6 +10,7 @@ export interface TrackerBase {
     icon: string;
     color: string;
     hoverColor: string;
+    releaseHosts?: readonly string[];
 }
 
 export interface GetTracker extends TrackerBase {

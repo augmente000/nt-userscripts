@@ -28,7 +28,7 @@ function applyButtonStyle(element: HTMLElement, tracker: Tracker): void {
     });
 }
 
-function setButtonContent(element: HTMLElement, tracker: Tracker): void {
+function setButtonContent(element: HTMLElement, tracker: Tracker, text = tracker.label): void {
     if (tracker.icon) {
         const img = document.createElement('img');
         img.src = tracker.icon;
@@ -42,9 +42,21 @@ function setButtonContent(element: HTMLElement, tracker: Tracker): void {
         element.appendChild(img);
     }
     const label = document.createElement('span');
-    label.textContent = tracker.label;
+    label.textContent = text;
     label.style.verticalAlign = 'middle';
     element.appendChild(label);
+}
+
+function buildLink(tracker: Tracker, idSuffix: string, href: string, title: string, label?: string): HTMLAnchorElement {
+    const link = document.createElement('a');
+    link.id = `${tracker.id}_${idSuffix}`;
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.title = title;
+    applyButtonStyle(link, tracker);
+    setButtonContent(link, tracker, label);
+    return link;
 }
 
 function buildButton(tracker: Tracker, query: string, idSuffix: string): HTMLElement {
@@ -80,15 +92,27 @@ function buildButton(tracker: Tracker, query: string, idSuffix: string): HTMLEle
         return form;
     }
 
-    const link = document.createElement('a');
-    link.id = `${tracker.id}_${idSuffix}`;
-    link.href = tracker.buildUrl(query, idSuffix);
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.title = titleText;
-    applyButtonStyle(link, tracker);
-    setButtonContent(link, tracker);
-    return link;
+    return buildLink(tracker, idSuffix, tracker.buildUrl(query, idSuffix), titleText);
+}
+
+export function updateReleaseButtons(container: HTMLElement, links: ReadonlyMap<string, string>): void {
+    for (const tracker of TRACKERS) {
+        const href = links.get(tracker.id);
+        if (!href) {
+            continue;
+        }
+
+        const button = container.querySelector(`#${tracker.id}_release`);
+        button?.replaceWith(
+            buildLink(
+                tracker,
+                'release',
+                href,
+                `Open release on ${tracker.name} (opens in a new tab)`,
+                `Open ${tracker.label}`,
+            ),
+        );
+    }
 }
 
 function buildGroup(group: SearchGroup, release: Release): HTMLDivElement {
