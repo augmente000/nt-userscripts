@@ -1,7 +1,7 @@
 {
     "name": "Search Bandcamp releases on trackers",
     "description": "Search trackers from Bandcamp release pages and open releases linked in the New Team CMS.",
-    "version": "2026.08.03.1",
+    "version": "2027.01.02.1",
     "author": "987982598734",
     "namespace": "https://update.greasyfork.org/scripts/584978",
     "downloadURL": "https://update.greasyfork.org/scripts/584978/Search%20Bandcamp%20releases%20on%20trackers.user.js",
@@ -12,8 +12,13 @@
         "https://*/album/*",
         "https://*/track/*"
     ],
-    "connect": ["api.new-team.me"],
-    "grant": ["unsafeWindow", "GM_xmlhttpRequest"],
+    "connect": [
+        "api.new-team.me"
+    ],
+    "grant": [
+        "unsafeWindow",
+        "GM_xmlhttpRequest"
+    ],
     "runAt": "document-end",
     "icon": "https://www.google.com/s2/favicons?sz=64&domain=bandcamp.com"
 }
