@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Search Bandcamp releases on trackers
 // @description  Search trackers from Bandcamp release pages and open releases linked in the New Team CMS.
-// @version      2027.01.02.1
+// @version      2027.01.02.2
 // @author       987982598734
 // @namespace    https://update.greasyfork.org/scripts/584978
 // @downloadURL  https://update.greasyfork.org/scripts/584978/Search%20Bandcamp%20releases%20on%20trackers.user.js
@@ -98,14 +98,26 @@
       buildQuery: release => release.artist
     }];
 
-    function applyButtonStyle(element, tracker) {
+    const OPEN_BUTTON_COLORS = {
+      color: '#237a45',
+      hoverColor: '#1b6338',
+      borderColor: '#154e2b',
+      boxShadow: '0 2px 6px rgba(35, 122, 69, 0.35)'
+    };
+    function applyButtonStyle(element, {
+      color,
+      hoverColor,
+      borderColor,
+      boxShadow
+    }) {
       Object.assign(element.style, {
         display: 'inline-block',
         marginRight: '6px',
         padding: '3px 8px',
-        border: `1px solid ${tracker.color}`,
+        border: `1px solid ${borderColor ?? color}`,
         borderRadius: '3px',
-        background: tracker.color,
+        background: color,
+        boxShadow: boxShadow ?? '',
         color: '#fff',
         fontSize: '11px',
         fontWeight: 'bold',
@@ -116,12 +128,12 @@
         transition: 'background 0.15s ease, border-color 0.15s ease'
       });
       element.addEventListener('mouseenter', () => {
-        element.style.background = tracker.hoverColor;
-        element.style.borderColor = tracker.hoverColor;
+        element.style.background = hoverColor;
+        element.style.borderColor = borderColor ?? hoverColor;
       });
       element.addEventListener('mouseleave', () => {
-        element.style.background = tracker.color;
-        element.style.borderColor = tracker.color;
+        element.style.background = color;
+        element.style.borderColor = borderColor ?? color;
       });
     }
     function setButtonContent(element, tracker, text = tracker.label) {
@@ -142,15 +154,18 @@
       label.style.verticalAlign = 'middle';
       element.appendChild(label);
     }
-    function buildLink(tracker, idSuffix, href, title, label) {
+    function buildLink(tracker, idSuffix, href, title, opensRelease = false) {
       const link = document.createElement('a');
       link.id = `${tracker.id}_${idSuffix}`;
       link.href = href;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.title = title;
-      applyButtonStyle(link, tracker);
-      setButtonContent(link, tracker, label);
+      if (opensRelease) {
+        link.setAttribute('aria-label', `Open release on ${tracker.name}`);
+      }
+      applyButtonStyle(link, opensRelease ? OPEN_BUTTON_COLORS : tracker);
+      setButtonContent(link, tracker, opensRelease ? 'Open' : tracker.label);
       return link;
     }
     function buildButton(tracker, query, idSuffix) {
@@ -191,7 +206,7 @@
           continue;
         }
         const button = container.querySelector(`#${tracker.id}_release`);
-        button?.replaceWith(buildLink(tracker, 'release', href, `Open release on ${tracker.name} (opens in a new tab)`, `Open ${tracker.label}`));
+        button?.replaceWith(buildLink(tracker, 'release', href, `Open release on ${tracker.name} (opens in a new tab)`, true));
       }
     }
     function buildGroup(group, release) {
